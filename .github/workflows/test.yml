@@ -10,7 +10,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -30,3 +30,20 @@ jobs:
       - name: Server tests
         run: npm test
         working-directory: server
+      # Real browser clicks through the whole product (Chrome is preinstalled on ubuntu-latest). Hard limits so it can never hang CI;
+      # the test itself always stops the preview server and the browser.
+      - name: Browser tests (customer journey)
+        run: timeout --kill-after=20s 12m npm run test:browser
+        timeout-minutes: 15
+        working-directory: server
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          BROWSER_TEST_OUT: ${{ runner.temp }}/browser-failures
+      - name: Upload browser failure screenshots
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-failures
+          path: ${{ runner.temp }}/browser-failures
+          if-no-files-found: ignore
+          retention-days: 7

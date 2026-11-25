@@ -81,7 +81,7 @@ const short = (arr, n = 5) => arr.slice(0, n).join(', ') + (arr.length > n ? ` a
 const nice = (arr) => (arr.length <= 1 ? arr.join('') : arr.slice(0, -1).join(', ') + ' and ' + arr.at(-1));
 
 async function saveProfile() {
-  try { await api('/api/profile', { json: ONB.P }); }
+  try { await api('/api/profile', { json: withZone(ONB.P) }); }
   catch (e) { await say(`Hmm, I couldn't save that: ${e.message}. I'll keep going; you can fix it later in My profile.`); }
 }
 
@@ -367,10 +367,10 @@ async function hunt(start) {
   }
   $('#onb-intro').hidden = true;
   if (!$('#hunt-bg')) { const bg = document.createElement('div'); bg.id = 'hunt-bg'; bg.className = 'hunt-bg'; document.body.appendChild(bg); }
-  $('#chat').innerHTML = `<div class="hunt" aria-live="polite">
+  $('#chat').innerHTML = `<div class="hunt">
     <div class="radar big" id="h-radar"></div>
     <div class="kicker" id="h-kick">Agent is hunting</div>
-    <h2 id="h-title">Warming up…</h2>
+    <h2 id="h-title" role="status">Warming up…</h2>
     <p class="mut" id="h-sub" style="margin:0"></p>
     <div class="counter">
       <div><b id="h-sites">0</b><span id="h-sites-l">sites to search</span></div>
@@ -382,7 +382,7 @@ async function hunt(start) {
     <div class="phases" id="h-phases" style="justify-content:center"></div>
     <p class="hint" id="h-tip" style="margin-top:16px">You can close this page. I keep working while the Snidget window is open.</p>
     <div id="h-done" style="margin-top:14px"></div>
-    <details style="max-width:640px;margin:10px auto 0"><summary class="hint">Show the agent's log</summary><pre class="log mono" id="h-log"></pre></details>
+    <details style="max-width:640px;margin:10px auto 0"><summary class="hint">Show details of what I did</summary><pre class="log mono" id="h-log"></pre></details>
   </div>`;
   $('#onb-orb').classList.add('live');
   $('#onb-skip').textContent = 'Go to the app';
@@ -403,8 +403,8 @@ async function pollHunt() {
   $('#h-phases').innerHTML = phaseChips(st, !r.running && r.exitCode === 0);
   const log = $('#h-log'); log.innerHTML = colorLog(r.lines); log.scrollTop = log.scrollHeight;
   if (r.running || (r.exitCode === null && !r.lines.length && !ONB.startErr)) {
-    $('#h-title').textContent = r.waitingForAi ? 'Waiting for the AI' : r.status === 'queued' ? "You're in the queue" : st.phase >= 1 ? PHASES[st.phase - 1] + '…' : 'Warming up…';
-    $('#h-sub').textContent = r.waitingForAi ? 'Batch AI can take up to an hour. You can close this page.' : statusLine(st);
+    $('#h-title').textContent = r.waitingForAi ? 'Waiting for the AI to finish' : r.status === 'queued' ? "You're in the queue" : st.phase >= 1 ? PHASES[st.phase - 1] + '…' : 'Warming up…';
+    $('#h-sub').textContent = r.waitingForAi ? 'This can take up to an hour. You can close this page.' : statusLine(st);
     return setTimeout(pollHunt, 1500);
   }
   $('#h-sub').textContent = '';

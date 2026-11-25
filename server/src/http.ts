@@ -218,7 +218,7 @@ export function createApp(d: AppDeps): http.RequestListener {
     return {
       hosted: true,
       profileId: u.id,
-      profile,
+      profile: { ...profile, cvFile: cv ? profile.cvFile : '' },
       isExample,
       settings: { ...settings, companies: undefined },
       cv: !!cv,
@@ -415,6 +415,8 @@ export function createApp(d: AppDeps): http.RequestListener {
     if (preview && p.startsWith('/preview/')) return handlePreview(req, res, url, method);
     if (method === 'GET' && !p.startsWith('/api/')) {
       if (p === '/') return serveFile(res, path.join(SITE_DIR, 'index.html'), 60);
+      // RFC 9116 security contact (the only file served from a dot-folder).
+      if (p === '/.well-known/security.txt') return serveFile(res, path.join(SITE_DIR, '.well-known', 'security.txt'), 3600);
       if ((m = p.match(/^\/((?:assets\/)?[\w-][\w.-]*)$/)) && TYPES[path.extname(m[1]).toLowerCase()]) return serveFile(res, path.join(SITE_DIR, m[1]));
       return send(res, 404, 'Not found', 'text/plain');
     }
@@ -433,7 +435,7 @@ export function createApp(d: AppDeps): http.RequestListener {
           if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) || e.length > 200) throw new HttpError(400, 'Please enter a valid email.');
           if (!preview && !magicIpLimit(clientIp(req))) throw new HttpError(429, 'Too many sign-in links from this network. Please wait an hour.');
           // At most 5 links per address per hour (stops using us to spam someone's inbox).
-          const recent = (await pool.query(`select count(*)::int n from public.email_log where kind = 'login' and lower(to_email) = $1 and created_at > now() - interval '1 hour'`, [e])).rows[0].n;
+          const recent = (await pool.query(`select count(*)::int n from public.email_log where kind = 'login' and status <> 'failed' and lower(to_email) = $1 and created_at > now() - interval '1 hour'`, [e])).rows[0].n;
           if (recent >= 5) throw new HttpError(429, 'Too many sign-in links for this email. Please wait an hour, or use the newest link you got.');
           const payload = Buffer.from(JSON.stringify({ e, x: Date.now() + 15 * 60_000, n: crypto.randomBytes(8).toString('hex'), ...(safeNext(next) ? { d: safeNext(next) } : {}) })).toString('base64url');
           const link = `/api/auth/callback?token=${payload}.${hmacHex(cfg.sessionSecret, 'magic:' + payload)}`;
@@ -512,7 +514,12 @@ export function createApp(d: AppDeps): http.RequestListener {
       }
 
       case 'POST /api/profile': {
-        const row = profileToRow(await json());
+        const body = await json();
+        const row = profileToRow(body);
+        // The browser's own time zone wins over a guess from the CV (schedules use it).
+        let zone: string | null = null;
+        if (typeof body?.timezone === 'string' && body.timezone) { try { new Intl.DateTimeFormat('en-US', { timeZone: body.timezone }); zone = body.timezone; } catch { /* ignore unknown zone */ } }
+        if (zone) await pool.query('update public.user_settings set timezone = $2 where user_id = $1', [uid, zone]);
         const cols = Object.keys(row);
         await pool.query(`update public.profiles set ${cols.map((c, i) => `${c} = $${i + 2}`).join(', ')} where id = $1`, [uid, ...Object.values(row)]);
         return send(res, 200, { ok: true });
@@ -521,8 +528,12 @@ export function createApp(d: AppDeps): http.RequestListener {
       case 'POST /api/settings': {
         const s = await json();
         const plan = await planFor(pool, uid);
-        const old = (await pool.query('select bold from public.user_settings where user_id = $1', [uid])).rows[0];
-        const { row, clamped } = settingsToRow(s, plan, cfg.gmail.enabled && cfg.gmail.sendEnabled);
+        const old = (await pool.query('select bold, max_candidates_per_run, max_emails_per_run, apply_mode from public.user_settings where user_id = $1', [uid])).rows[0];
+        const { row, clamped: lowered } = settingsToRow(s, plan, cfg.gmail.enabled && cfg.gmail.sendEnabled);
+        // Only tell the user about limits they changed themselves; untouched defaults are lowered silently.
+        const sent: Record<string, unknown> = { 'limits.maxCandidatesPerRun': s?.limits?.maxCandidatesPerRun, 'limits.maxEmailsPerRun': s?.limits?.maxEmailsPerRun, applyMode: s?.applyMode };
+        const stored: Record<string, unknown> = { 'limits.maxCandidatesPerRun': old.max_candidates_per_run, 'limits.maxEmailsPerRun': old.max_emails_per_run, applyMode: old.apply_mode };
+        const clamped = lowered.filter((k) => String(sent[k]) !== String(stored[k]));
         const cols = Object.keys(row);
         await pool.query(`update public.user_settings set ${cols.map((c, i) => `${c} = $${i + 2}`).join(', ')} where user_id = $1`,
           [uid, ...Object.values(row).map((v) => (typeof v === 'object' && v !== null ? JSON.stringify(v) : v))]);
@@ -571,7 +582,12 @@ export function createApp(d: AppDeps): http.RequestListener {
         const plan = await planFor(pool, uid);
         if (await runsToday(pool, uid) >= plan.runs_per_day) throw new HttpError(429, runLimitMessage(plan.id, plan.runs_per_day));
         if (!(await rateLimit(pool, uid, 'run', 1, cfg.runNowCooldownMin * 60))) throw new HttpError(429, `Please wait ${cfg.runNowCooldownMin} minutes between runs.`);
-        await pool.query(`insert into public.runs (user_id, status, trigger) values ($1, 'queued', 'manual')`, [uid]);
+        // A double click must not queue two runs: the insert itself checks again, under a per-user try-lock (never waits),
+        // so two requests that passed the checks above at the same moment cannot both insert.
+        const ins = await pool.query(`insert into public.runs (user_id, status, trigger)
+          select $1::uuid, 'queued', 'manual' where pg_try_advisory_xact_lock(hashtext('run:' || $1::uuid::text))
+            and not exists (select 1 from public.runs where user_id = $1::uuid and status in ('queued','running'))`, [uid]);
+        if (!ins.rowCount) throw new HttpError(409, 'Already running');
         d.worker?.kick();
         return send(res, 200, { ok: true });
       }
@@ -633,7 +649,12 @@ export function createApp(d: AppDeps): http.RequestListener {
           return send(res, 200, { url: '/preview/portal' });
         }
         if (!sub?.provider_customer_id) throw new HttpError(400, 'You have no paid plan yet.');
-        return send(res, 200, { url: await portalUrl(cfg, sub.provider_customer_id, sub.provider_subscription_id, fetchImpl) });
+        try {
+          return send(res, 200, { url: await portalUrl(cfg, sub.provider_customer_id, sub.provider_subscription_id, fetchImpl) });
+        } catch (err) {
+          console.error('billing portal failed:', err instanceof Error ? err.message : err);
+          throw new HttpError(502, "I couldn't open the billing page right now. Try again in a minute, or email hello@snidget.online.");
+        }
       }
 
       case 'GET /api/account/export':

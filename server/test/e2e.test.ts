@@ -180,3 +180,42 @@ test('static pages: landing, app redirect to login, UI files whitelisted, no pat
   assert.equal((await api.call('GET', '/..%2F..%2Fsettings.json')).status, 404);
   assert.equal((await api.call('GET', '/health')).json.ok, true);
 });
+
+test('settings: untouched plan-sized defaults are lowered silently; a value the user raised is reported', async () => {
+  const uid = await newUser(pg, 'dave@example.com');
+  const t = token(uid, 'dave@example.com');
+  // first save, as onboarding does it: the stored defaults (above the Free plan) are sent back unchanged
+  const st0 = (await api.call('GET', '/api/state', { token: t })).json;
+  const first = await api.call('POST', '/api/settings', { token: t, body: st0.settings });
+  assert.equal(first.status, 200);
+  assert.deepEqual(first.json.clamped, [], 'nothing the user asked for was changed');
+  const st1 = (await api.call('GET', '/api/state', { token: t })).json;
+  assert.ok(st1.settings.limits.maxCandidatesPerRun <= (await api.call("GET", "/api/me", { token: t })).json.plan.maxCandidatesPerDay);
+  // now the user types a number above the plan
+  const second = await api.call('POST', '/api/settings', { token: t, body: { ...st1.settings, limits: { ...st1.settings.limits, maxCandidatesPerRun: 1900 } } });
+  assert.deepEqual(second.json.clamped, ['limits.maxCandidatesPerRun']);
+});
+
+test('billing portal: a stale Paddle customer gives a friendly 502, not a 500', async () => {
+  const uid = await newUser(pg, 'erin@example.com');
+  const t = token(uid, 'erin@example.com');
+  await pg.pool.query(`update public.subscriptions set provider = 'paddle', provider_customer_id = 'ctm_gone', provider_subscription_id = null where user_id = $1`, [uid]);
+  const bad = await startApi(pg, testConfig(), { fetchImpl: (async () => new Response(JSON.stringify({ error: { detail: 'Customer not found' } }), { status: 404 })) as typeof fetch });
+  try {
+    const r = await bad.call('POST', '/api/billing/portal', { token: t });
+    assert.equal(r.status, 502, r.text);
+    assert.match(r.json.error, /billing page/);
+    assert.match(r.json.error, /hello@snidget\.online/);
+  } finally { await bad.close(); }
+});
+
+test('profile save: the browser time zone is kept for schedules; unknown zones are ignored', async () => {
+  const uid = await newUser(pg, 'fay@example.com');
+  const t = token(uid, 'fay@example.com');
+  const p = profile(['data analyst'], ['sql']);
+  assert.equal((await api.call('POST', '/api/profile', { token: t, body: { ...p, timezone: 'America/Chicago' } })).status, 200);
+  const z = () => pg.pool.query('select timezone from public.user_settings where user_id = $1', [uid]).then((r) => r.rows[0].timezone);
+  assert.equal(await z(), 'America/Chicago');
+  assert.equal((await api.call('POST', '/api/profile', { token: t, body: { ...p, timezone: 'Mars/Base' } })).status, 200);
+  assert.equal(await z(), 'America/Chicago');
+});

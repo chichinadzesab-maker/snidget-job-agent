@@ -13,6 +13,7 @@ try { var t = localStorage.getItem('scoutly.theme'); if (t) document.documentEle
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' x2='1'%3E%3Cstop stop-color='%237c5cff'/%3E%3Cstop offset='1' stop-color='%2322d3ee'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='9' fill='url(%23g)'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%2307080f'/%3E%3C/svg%3E">
 </head>
 <body>
+<a class="skip" href="#main" id="skip-link">Skip to the main content</a>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/></symbol>
   <symbol id="i-jobs" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 012-2h4a2 2 0 012 2v2M3 13h18"/></symbol>
@@ -68,13 +69,14 @@ try { var t = localStorage.getItem('scoutly.theme'); if (t) document.documentEle
     </nav>
     <div class="foot">
       <div id="plan-box" hidden></div>
-      <nav class="legal" aria-label="Legal"><a href="/terms.html" target="_blank" rel="noopener">Terms</a> · <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a> · <a href="/refund.html" target="_blank" rel="noopener">Refunds</a></nav>
+      <nav class="legal" aria-label="Legal"><a href="/help.html" target="_blank" rel="noopener">Help</a> · <a href="/terms.html" target="_blank" rel="noopener">Terms</a> · <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a> · <a href="/refund.html" target="_blank" rel="noopener">Refunds</a> · <a href="/ai.html" target="_blank" rel="noopener">AI</a> · <a href="/security.html" target="_blank" rel="noopener">Security</a></nav>
       <div class="agent-state"><span class="dot" id="agent-dot"></span><span id="agent-text">Agent is resting</span></div>
-      <button class="theme-btn" id="theme-btn" type="button" title="Switch light / dark"><span aria-hidden="true">◐</span> <span class="lbl">Theme</span></button>
+      <a class="help-link" href="/help.html" target="_blank" rel="noopener" id="help-link">Help</a>
+      <button class="theme-btn" id="theme-btn" type="button" title="Switch light / dark" aria-label="Switch between light and dark"><span aria-hidden="true">◐</span> <span class="lbl">Theme</span></button>
     </div>
   </header>
 
-  <main>
+  <main id="main" tabindex="-1">
     <!-- HOME -->
     <section id="home" class="tab on">
       <div class="card hero">
@@ -91,16 +93,16 @@ try { var t = localStorage.getItem('scoutly.theme'); if (t) document.documentEle
         <div class="pic" role="img" aria-label="Smiling person with a laptop"></div>
       </div>
 
-      <div class="card run" id="run-card" aria-live="polite">
+      <div class="card run" id="run-card">
         <div class="runbar">
           <div class="radar" id="run-radar"></div>
           <div style="flex:1;min-width:200px">
-            <h2 id="run-title" style="margin:0 0 6px">Hunting…</h2>
+            <h2 id="run-title" role="status" style="margin:0 0 6px">Hunting…</h2>
             <div style="display:flex;gap:12px;align-items:center"><div class="prog"><span id="run-prog"></span></div><span class="mono mut" id="run-pct">0%</span></div>
           </div>
         </div>
         <div class="phases" id="run-phases"></div>
-        <details style="margin-top:10px"><summary class="hint">Show the agent's log</summary><pre class="log mono" id="log"></pre></details>
+        <details style="margin-top:10px"><summary class="hint">Show details of what I did</summary><pre class="log mono" id="log"></pre></details>
       </div>
 
       <div class="stats" id="stats"></div>
@@ -116,7 +118,7 @@ try { var t = localStorage.getItem('scoutly.theme'); if (t) document.documentEle
     <section id="jobs" class="tab">
       <div class="head">
         <div><h1>Jobs I found for you</h1>
-          <p>Best matches first, each with the reason why. "I applied", stages and "Hide" only change this list. Nothing is sent from here.</p>
+          <p>Best matches first, each with the reason why. "I applied", stages and "Hide" only change this list. Nothing is sent from here. <button type="button" class="q" data-hint="The number is how well a job fits you, from 0 to 100. A Good fit scores at or above your minimum (you can change it in Settings). A Maybe could work too, but has a catch, like a missing skill." aria-label="What does this mean? The number is how well a job fits you, from 0 to 100. A Good fit scores at or above your minimum (you can change it in Settings). A Maybe could work too, but has a catch, like a missing skill.">?</button></p>
           <p class="note" id="coverage"></p></div>
         <button class="btn small" id="jobs-run">Look for more</button>
       </div>
@@ -160,7 +162,7 @@ try { var t = localStorage.getItem('scoutly.theme'); if (t) document.documentEle
         <label>Countries where you can work
           <small>(your home country is always included; add others only if you can live and work there)</small></label>
         <div class="chips" id="country-chips"></div>
-        <input type="text" id="country-input" list="country-list" placeholder="Type a country, then press Enter">
+        <input type="text" id="country-input" list="country-list" placeholder="Type a country, then press Enter" aria-label="Add a country">
         <datalist id="country-list"></datalist>
         <p class="note" id="where-summary"></p>
         <label>Anything else I should know <small>(salary wish, visa, schedule…)</small></label><textarea data-k="preferences.notes"></textarea>
@@ -193,14 +195,14 @@ try { var t = localStorage.getItem('scoutly.theme'); if (t) document.documentEle
         </div>
 
         <div class="card">
-          <h2>How picky should I be?</h2>
+          <h2>How picky should I be? <button type="button" class="q" data-hint="This sets the lowest fit score I show as a Good fit. Strict shows fewer, stronger matches. Wide shows more, with more maybes." aria-label="What does this mean? This sets the lowest fit score I show as a Good fit. Strict shows fewer, stronger matches. Wide shows more, with more maybes.">?</button></h2>
           <div class="opts" id="tune"></div>
           <details><summary class="hint">Exact limits</summary>
           <div class="row">
             <div><label>Good leads per run <small>(I stop when I reach this)</small></label><input type="number" min="5" max="300" data-s="dailyGoal"></div>
             <div><label>Max per company per run <small>(so you don't look like spam)</small></label><input type="number" min="1" max="20" data-s="limits.maxPerCompany"></div>
             <div><label>Minimum match score <small>(0–100, default 60)</small></label><input type="number" min="0" max="100" data-s="limits.minScore"></div>
-            <div><label>Max jobs the AI checks per run</label><input type="number" min="10" max="600" data-s="limits.maxCandidatesPerRun"></div>
+            <div><label>Max jobs I read per run <small>(your plan sets the top)</small></label><input type="number" min="10" max="600" data-s="limits.maxCandidatesPerRun"></div>
             <div><label>Max emails per run</label><input type="number" min="0" max="50" data-s="limits.maxEmailsPerRun"></div>
             <div><label>Ignore jobs older than (days)</label><input type="number" min="1" max="120" data-s="limits.maxJobAgeDays"></div>
           </div>
@@ -251,7 +253,7 @@ try { var t = localStorage.getItem('scoutly.theme'); if (t) document.documentEle
             <ol class="how hint">
               <li>In <a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noopener">Google Cloud</a>, enable the Gmail API for the app's project.</li>
               <li><a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener">Clients</a> → Create client → <b>Desktop app</b> → Download JSON, and choose it here:
-                <input type="file" id="client-file" accept=".json,application/json"> <span id="client-status"></span></li>
+                <input type="file" id="client-file" accept=".json,application/json" aria-label="Google app file"> <span id="client-status"></span></li>
               <li><a href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noopener">Audience</a> → <b>Publish app</b> (In production), so sign-ins don't expire after 7 days and any Google account can connect.</li>
             </ol>
           </details>
@@ -260,7 +262,7 @@ try { var t = localStorage.getItem('scoutly.theme'); if (t) document.documentEle
           <h2>Run every day <span id="sched-status"></span></h2>
           <p class="hint">I run at this time when your PC is on (or as soon as it's turned on).</p>
           <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-            <input type="time" id="sched-time" value="10:00" style="width:140px">
+            <input type="time" id="sched-time" value="10:00" style="width:140px" aria-label="Time of day to run">
             <button class="btn" id="sched-on">Turn on</button>
             <button class="btn ghost" id="sched-off">Turn off</button>
           </div>

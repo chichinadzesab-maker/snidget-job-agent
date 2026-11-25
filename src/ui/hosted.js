@@ -44,7 +44,7 @@ const Hosted = {
     const paid = (p.priceCents || 0) > 0;
     box.innerHTML = `<div class="plan-box"><div class="plan-top"><span class="plan-badge ${paid ? 'paid' : ''}">${esc(p.name || 'Free')}</span>
       ${paid ? '' : '<button class="link" id="plan-up" type="button">Upgrade</button>'}</div>
-      ${this.meter('AI reads today', u.aiJobs || 0, p.maxAiJobsPerDay)}
+      ${this.meter('Jobs I read today', u.aiJobs || 0, p.maxAiJobsPerDay)}
       ${this.meter('Runs today', u.runs || 0, p.runsPerDay)}</div>`;
     $('#plan-up')?.addEventListener('click', () => this.upgrade());
   },
@@ -54,11 +54,15 @@ const Hosted = {
     return this.plans;
   },
   planList(plans, current) {
+    const gm = !!this.me?.features?.gmailSending; // Gmail drafts/sending are only advertised once they are really live
     const perks = (p) => [
       p.maxAiJobsPerDay ? `${p.maxAiJobsPerDay} jobs read by AI a day` : '',
       p.runsPerDay ? `${p.runsPerDay} run${p.runsPerDay === 1 ? '' : 's'} a day` : '',
-      p.allowGmail ? `Gmail drafts${p.maxSendsPerDay ? ' and sending' : ''}` : 'Jobs shown in the app',
-      p.maxDraftsPerDay ? `Up to ${p.maxDraftsPerDay} drafts a day` : '',
+      'One-click "Open in Gmail" emails',
+      'Daily email with your best fits',
+      'Tracker for jobs you applied to',
+      gm && p.allowGmail ? `Gmail drafts${p.maxSendsPerDay ? ' and sending' : ''}` : '',
+      gm && p.maxDraftsPerDay ? `Up to ${p.maxDraftsPerDay} drafts a day` : '',
     ].filter(Boolean);
     return `<div class="plans">${plans.map((p) => `<div class="plan ${p.id === current ? 'cur' : ''}">
       <h3>${esc(p.name)}</h3><div class="price">${money(p.priceCents)}<small>${p.priceCents ? ' / month' : ''}</small></div>
@@ -117,8 +121,9 @@ const Hosted = {
         <div class="card">
           <h2>Plan <span class="plan-badge ${paid ? 'paid' : ''}">${esc(p.name || 'Free')}</span></h2>
           <p class="hint" style="margin-top:0">${paid ? `${money(p.priceCents)} a month. ` : 'Free forever, no card needed. '}${end ? (s.cancelAtPeriodEnd ? `Ends on ${end}. You won't be charged again.` : `Next charge on ${end}.`) : ''}</p>
-          ${this.meter('Jobs read by AI today', u.aiJobs || 0, p.maxAiJobsPerDay)}
+          ${this.meter('Jobs I read today', u.aiJobs || 0, p.maxAiJobsPerDay)}
           ${this.meter('Runs today', u.runs || 0, p.runsPerDay)}
+          <p class="note" style="margin:0 0 8px">Daily limits start fresh tomorrow. <button type="button" class="q" data-hint="Your plan sets how many jobs I can read and how many times I can search each day. Good fits you already have are never taken away." aria-label="What are daily limits?">?</button></p>
           ${u.drafts ? this.meter('Drafts today', u.drafts, p.maxDraftsPerDay) : ''}
           <div class="btns" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px">
             <button class="btn" id="acc-up">${paid ? 'Change plan' : 'See plans'}</button>
@@ -130,12 +135,15 @@ const Hosted = {
           <h2>Signed in</h2>
           <p style="margin:0 0 14px">${esc(m.user?.email || '')}</p>
           <button class="btn ghost" id="acc-out">Sign out</button>
+          <h2 style="margin-top:26px">Need a hand?</h2>
+          <p class="hint" style="margin-top:0">Quick answers to common questions.</p>
+          <a class="btn ghost" id="acc-help" href="/help.html" target="_blank" rel="noopener">Open Help</a>
           <h2 style="margin-top:26px">Your data</h2>
           <p class="hint" style="margin-top:0">Download everything I keep about you as one file: profile, settings, jobs, marks and runs. No passwords or tokens.</p>
           <button class="btn ghost" id="acc-export">Download my data</button>
         </div>
       </div>
-      <p class="legal-line"><a href="/terms.html" target="_blank" rel="noopener">Terms</a> · <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a> · <a href="/refund.html" target="_blank" rel="noopener">Refunds</a></p>
+      <p class="legal-line"><a href="/help.html" target="_blank" rel="noopener">Help</a> · <a href="/terms.html" target="_blank" rel="noopener">Terms</a> · <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a> · <a href="/refund.html" target="_blank" rel="noopener">Refunds</a> · <a href="/ai.html" target="_blank" rel="noopener">AI</a> · <a href="/security.html" target="_blank" rel="noopener">Security</a></p>
       <div class="card danger-zone">
         <h2>Delete my account</h2>
         <p class="hint" style="margin-top:0">This deletes your CV, profile, jobs, history and login, and disconnects Gmail. It can't be undone.${paid ? ' Cancel your plan first so you are not charged again.' : ''}</p>

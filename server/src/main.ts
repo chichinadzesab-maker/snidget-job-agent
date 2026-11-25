@@ -16,6 +16,7 @@ import { userGmail } from './gmail-web.ts';
 import { openUrl } from '../../src/gmail.ts';
 import { startHttp } from './http.ts';
 import { mockLlm } from './mock-ai.ts';
+import { makeJob } from '../../src/sources/common.ts';
 import { upsertJobs } from './repo.ts';
 import { localAuthAdmin, localStorage, supabaseAuthAdmin, supabaseStorage } from './storage.ts';
 import { runOnce, startWorker, type WorkerDeps } from './worker.ts';
@@ -209,6 +210,19 @@ async function preview() {
 
 /** First start: copy recent jobs from the local app's database (read only) so new users see real jobs at once. */
 async function seedJobs(pool: Pool) {
+  // Browser tests: a small fixed set of jobs, no network and no copy of the local database.
+  if (process.env.PREVIEW_SEED === 'fixture') {
+    const titles = ['Data Analyst', 'Python Developer', 'Marketing Manager', 'Graphic Designer', 'Customer Support Agent', 'Backend Engineer', 'Content Writer', 'Accountant'];
+    const jobs = Array.from({ length: 40 }, (_, i) => makeJob({
+      source: 'fixture', sourceId: String(i), workMode: 'remote', url: `https://boards.greenhouse.io/acme${i}/jobs/${i}`, applyUrl: `https://boards.greenhouse.io/acme${i}/jobs/${i}`,
+      title: `${titles[i % titles.length]} ${i}`, company: `Fixture Company ${i}`, locationText: 'Remote',
+      descriptionText: `We need a ${titles[i % titles.length].toLowerCase()} with python, sql, figma, marketing or support skills.`,
+      postedAt: new Date(Date.now() - 2 * 86_400_000).toISOString(),
+    }));
+    const r = await upsertJobs(pool, jobs);
+    log(`Fixture jobs: ${r.added} added.`);
+    return;
+  }
   const n = (await pool.query('select count(*)::int n from public.jobs')).rows[0].n;
   const file = path.join(REPO_ROOT, 'data', 'job-agent.db');
   // Jobs that take applications by email are rare and often older than the newest 30,000: add them too,

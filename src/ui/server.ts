@@ -153,7 +153,8 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
     }
 
     case 'POST /api/profile': {
-      const incoming = await json();
+      // The online version also sends the browser time zone; the local app keeps it in settings, not in the profile.
+      const { timezone: _tz, ...incoming } = await json();
       const id = listProfiles()[0] ?? 'me';
       ensureDir(path.join(PROFILES_DIR, id));
       fs.writeFileSync(profileFile(id), JSON.stringify({ ...incoming, cvFile: incoming.cvFile || 'cv.pdf' }, null, 2));

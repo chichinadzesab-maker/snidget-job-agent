@@ -17,6 +17,9 @@ const store = {
 };
 let S = null, JOBS = [], FILTER = 'fits';
 const TZ = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return undefined; } })();
+// Hours from UTC right now, from the browser (e.g. -6 for Austin in winter).
+const utcHours = () => { const h = -new Date().getTimezoneOffset() / 60; return Number.isFinite(h) ? h : 0; };
+const withZone = (p) => ({ ...p, timezone: TZ, location: { ...(p.location || {}), utcOffset: utcHours() } });
 // "New since your last visit" and "viewed" marks are only for this browser.
 const LAST_VISIT = Number(store.get('lastVisit') || 0);
 store.set('lastVisit', String(Date.now()));
@@ -55,6 +58,7 @@ const wake = {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Short technical messages from the server, rewritten in plain words.
+const LIMIT_NAMES = { 'limits.maxCandidatesPerRun': 'how many jobs I read per run', 'limits.maxEmailsPerRun': 'how many emails I prepare per run', applyMode: 'what I do with good matches' };
 const FRIENDLY = [
   [/^Bad (JSON|job|mark)$|^Unknown (action|plan)$/, 'That did not work. Please reload the page and try again.'],
   [/^Bad token/, 'Your page was open for a while. Please reload it and try again.'],
@@ -117,7 +121,7 @@ function showView(v) {
   scrollTo(0, 0);
 }
 function showTab(name) {
-  $$('nav.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
+  $$('nav.tabs button').forEach((b) => { b.classList.toggle('on', b.dataset.tab === name); if (b.dataset.tab === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   $$('main section.tab').forEach((s) => s.classList.toggle('on', s.id === name));
   if (name === 'jobs') loadJobs();
   if (name === 'account') window.Hosted?.renderAccount();
@@ -350,7 +354,7 @@ function jobCard(j) {
        <button class="link" data-id="${esc(j.id)}" data-mark="hidden">Hide</button>`;
   const sc = Math.max(0, Math.min(100, Number(j.score) || 0));
   return `<article class="card job ${SEEN.has(j.id) ? 'seen' : ''}">
-    <div class="ring ${sc >= 70 ? 'hi' : sc >= 50 ? 'mid' : ''}" style="--p:${sc}" title="Match score ${sc} of 100"><b>${sc}</b></div>
+    <div class="ring ${sc >= 70 ? 'hi' : sc >= 50 ? 'mid' : ''}" style="--p:${sc}" role="img" aria-label="Match score ${sc} of 100" title="Match score ${sc} of 100"><b>${sc}</b></div>
     <div class="body">
       ${isNew ? '<span class="new">New</span>' : ''}<a class="title" data-open="${esc(j.id)}" href="${esc(safeUrl(j.url))}" target="_blank" rel="noopener">${esc(j.title)}</a>
       <div class="meta">${esc(j.company)} · ${shortLoc(j.location)} · via ${esc(srcLabel(j.source))}${j.foundAt ? ' · ' + esc(ago(j.foundAt)) : ''}</div>
@@ -442,7 +446,7 @@ $('#profile-form').onsubmit = async (e) => {
   e.preventDefault();
   const p = readProfileForm();
   if (!p.preferences.workModes.length) return toast('Pick at least one way of working: remote, hybrid or office.');
-  try { await api('/api/profile', { json: p }); toast('Saved. Your next run uses this.'); refresh(); } catch (err) { toast(err.message); }
+  try { await api('/api/profile', { json: withZone(p) }); toast('Saved. Your next run uses this.'); refresh(); } catch (err) { toast(err.message); }
 };
 $('#redo-onb').onclick = () => startOnboarding(true);
 $('#cv-file').onchange = async (e) => {
@@ -498,7 +502,7 @@ $('#settings-form').onsubmit = async (e) => {
   if (s.applyMode === 'send' && S.settings.applyMode !== 'send' && !confirm('Applications will be SENT to employers automatically from your Gmail. Continue?')) return;
   try {
     const r = await api('/api/settings', { json: s });
-    toast((r.reopened ? `Saved. I'll take a second look at ${r.reopened} jobs I skipped before, in bold mode.` : 'Settings saved.') + (r.clamped?.length ? ` Some limits were lowered to fit your plan: ${r.clamped.join(', ')}.` : ''), 6000);
+    toast((r.reopened ? `Saved. I'll take a second look at ${r.reopened} jobs I skipped before, in bold mode.` : 'Settings saved.') + (r.clamped?.length ? ` I lowered ${nice(r.clamped.map((k) => LIMIT_NAMES[k] || 'a limit'))} to fit your plan.` : ''), 6000);
     refresh();
   } catch (err) { toast(err.message); }
 };
@@ -573,6 +577,25 @@ $('#sched-on').onclick = async () => {
 $('#sched-off').onclick = async () => {
   try { await api('/api/schedule', { method: 'DELETE' }); toast('Daily run turned off.'); refresh(); } catch (e) { toast(e.message); }
 };
+
+// ---------- accessibility + small "?" hints
+// Tie every label to the field next to it (the page markup has plain sibling labels).
+(function linkLabels() {
+  let n = 0;
+  $$('main label, #onb-view label').forEach((l) => {
+    if (l.htmlFor || l.querySelector('input,select,textarea')) return;
+    const c = l.nextElementSibling;
+    if (!c) return;
+    l.id ||= 'lbl' + ++n;
+    if (/^(INPUT|SELECT|TEXTAREA)$/.test(c.tagName)) { c.id ||= 'fld' + n; l.htmlFor = c.id; }
+    else if (c.classList.contains('checks') || c.classList.contains('chips')) { c.setAttribute('role', 'group'); c.setAttribute('aria-labelledby', l.id); }
+  });
+})();
+document.addEventListener('click', (e) => {
+  const q = e.target.closest?.('.q[data-hint]');
+  if (q) { e.preventDefault(); toast(q.dataset.hint, 9000); }
+});
+$('#skip-link').onclick = (e) => { e.preventDefault(); $('#main').focus(); };
 
 // ---------- start
 function showApp(tab) {

@@ -144,3 +144,19 @@ test('security headers: CSP, Permissions-Policy, COOP on pages; report pages sta
   const g = await pg.pool.query(`select count(*)::int n from information_schema.role_table_grants where table_schema = 'public' and table_name in ('email_log','login_tokens_used') and grantee in ('anon','authenticated','PUBLIC')`).catch(() => ({ rows: [{ n: 0 }] }));
   assert.equal(g.rows[0].n, 0);
 });
+
+test('public site: security.txt, sitemap and robots are served; other dot-files are not', async () => {
+  const api = await startApi(pg, testConfig({ databaseUrl: pg.url }));
+  try {
+    const sec = await api.call('GET', '/.well-known/security.txt');
+    assert.equal(sec.status, 200);
+    assert.match(sec.text, /^Contact: mailto:hello@snidget\.online/m);
+    assert.match(sec.text, /^Expires: \d{4}-\d\d-\d\dT/m);
+    assert.equal((await api.call('GET', '/sitemap.xml')).status, 200);
+    assert.equal((await api.call('GET', '/robots.txt')).status, 200);
+    for (const p of ['/.well-known/other.txt', '/.env', '/../package.json', '/help.html']) {
+      const r = await api.call('GET', p);
+      assert.equal(r.status, p === '/help.html' ? 200 : 404, p);
+    }
+  } finally { await api.close(); }
+});
