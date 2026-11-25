@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scoutly · your job agent</title>
+<meta name="color-scheme" content="dark light">
+<!-- Works both locally (served at /) and in the hosted app (served at /app/). -->
+<!-- Written by script (not plain tags) so the browser never fetches the files from the wrong folder first. -->
+<script>window.UI_BASE = /^\/app(\/|$)/.test(location.pathname) ? '/app/' : '/';
+document.write('<base href="' + UI_BASE + '"><link rel="stylesheet" href="' + UI_BASE + 'ui/app.css">');
+try { var t = localStorage.getItem('scoutly.theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' x2='1'%3E%3Cstop stop-color='%237c5cff'/%3E%3Cstop offset='1' stop-color='%2322d3ee'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='9' fill='url(%23g)'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%2307080f'/%3E%3C/svg%3E">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/></symbol>
+  <symbol id="i-jobs" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 012-2h4a2 2 0 012 2v2M3 13h18"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></symbol>
+  <symbol id="i-card" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 16V4m0 0l-4 4m4-4l4 4M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 00-2 2v14a2 2 0 002 2h12a2 2 0 002-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></symbol>
+  <symbol id="i-dot" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/></symbol>
+</svg>
+
+<!-- ============ SIGN IN (hosted version only) ============ -->
+<div id="auth-view" hidden></div>
+
+<!-- ============ ONBOARDING (shown while the profile is empty) ============ -->
+<div id="onb-view" class="onb" hidden>
+  <div class="main">
+    <div class="top">
+      <a class="logo" href="./"><i class="orb" id="onb-orb"></i><span class="name">Scoutly</span></a>
+      <button class="link" id="onb-skip" type="button">Skip setup, show me the app</button>
+    </div>
+    <div class="bar" aria-hidden="true"><span id="onb-bar"></span></div>
+    <div class="onb-intro" id="onb-intro">
+      <div class="kicker">Quick setup · about 2 minutes</div>
+      <h1>Let's find you <span class="grad">good jobs</span>.</h1>
+      <p class="mut">Your CV and 8 quick questions. Then I search about 2,700 job sites while you get a coffee.</p>
+    </div>
+    <div class="chat" id="chat" aria-live="polite"></div>
+  </div>
+  <aside aria-label="Your setup so far">
+    <div class="photo" role="img" aria-label="Person working on a laptop late at night"></div>
+    <div class="inner">
+      <h3>Your setup, filling in live</h3>
+      <p class="hint" style="margin:0 0 12px">Every answer is saved as a real setting. Change anything later in Settings.</p>
+      <div id="panel"></div>
+    </div>
+  </aside>
+</div>
+
+<!-- ============ THE APP ============ -->
+<div id="app-view" class="app" hidden>
+  <header class="side">
+    <a class="logo" href="./" aria-label="Scoutly home"><i class="orb" id="orb"></i><span class="name">Scoutly</span></a>
+    <nav class="tabs" aria-label="Sections">
+      <button data-tab="home" class="on"><svg><use href="#i-home"/></svg>Home</button>
+      <button data-tab="jobs"><svg><use href="#i-jobs"/></svg>Jobs <span class="count" id="nav-count" hidden></span></button>
+      <button data-tab="profile"><svg><use href="#i-user"/></svg>My profile</button>
+      <button data-tab="settings"><svg><use href="#i-gear"/></svg>Settings</button>
+      <button data-tab="setup"><svg><use href="#i-mail"/></svg>Gmail &amp; schedule</button>
+      <button data-tab="account" id="nav-account" hidden><svg><use href="#i-card"/></svg>Account</button>
+    </nav>
+    <div class="foot">
+      <div id="plan-box" hidden></div>
+      <div class="agent-state"><span class="dot" id="agent-dot"></span><span id="agent-text">Agent is resting</span></div>
+      <button class="theme-btn" id="theme-btn" type="button" title="Switch light / dark"><span aria-hidden="true">◐</span> <span class="lbl">Theme</span></button>
+    </div>
+  </header>
+
+  <main>
+    <!-- HOME -->
+    <section id="home" class="tab on">
+      <div class="card hero">
+        <div class="txt">
+          <div class="kicker" id="hello-kicker">Your job agent</div>
+          <h1 id="hello">Hi there.</h1>
+          <p class="lead" id="hello-sub">I search about 2,700 job sites, read every posting, and keep only the ones that fit you.</p>
+          <div class="cta">
+            <button class="btn big" id="run-btn">Find jobs now</button>
+            <a class="btn ghost" href="/report" target="_blank" id="report-link">Open last report</a>
+          </div>
+          <p class="note" id="last-run"></p>
+        </div>
+        <div class="pic" role="img" aria-label="Smiling person with a laptop"></div>
+      </div>
+
+      <div class="card run" id="run-card" aria-live="polite">
+        <div class="runbar">
+          <div class="radar" id="run-radar"></div>
+          <div style="flex:1;min-width:200px">
+            <h2 id="run-title" style="margin:0 0 6px">Hunting…</h2>
+            <div style="display:flex;gap:12px;align-items:center"><div class="prog"><span id="run-prog"></span></div><span class="mono mut" id="run-pct">0%</span></div>
+          </div>
+        </div>
+        <div class="phases" id="run-phases"></div>
+        <details style="margin-top:10px"><summary class="hint">Show the agent's log</summary><pre class="log mono" id="log"></pre></details>
+      </div>
+
+      <div class="stats" id="stats"></div>
+
+      <div class="card">
+        <h2>Getting set up</h2>
+        <p class="hint" style="margin:-4px 0 6px">Do these once. After that I can run by myself every day.</p>
+        <ul class="steps" id="steps"></ul>
+      </div>
+    </section>
+
+    <!-- JOBS -->
+    <section id="jobs" class="tab">
+      <div class="head">
+        <div><h1>Jobs I found for you</h1>
+          <p>Best matches first, each with the reason why. "I applied", stages and "Hide" only change this list. Nothing is sent from here.</p>
+          <p class="note" id="coverage"></p></div>
+        <button class="btn ghost small" id="jobs-run">Look for more</button>
+      </div>
+      <div class="filters" id="filters" role="tablist" aria-label="Job lists"></div>
+      <div id="job-list"></div>
+    </section>
+
+    <!-- PROFILE -->
+    <section id="profile" class="tab">
+      <div class="head"><div><h1>My profile</h1><p>This is what I match jobs against. Lists: separate items with commas.</p></div></div>
+      <div class="card cv-card">
+        <div class="ic"><svg><use href="#i-doc"/></svg></div>
+        <div class="t"><h2 style="margin:0 0 2px">Your CV</h2><p class="hint" id="cv-status" style="margin:0"></p></div>
+        <label class="btn" style="margin:0" id="cv-btn"><span>Upload CV</span><input type="file" id="cv-file" accept="application/pdf" hidden></label>
+        <span class="hint" id="cv-busy" hidden>Reading your CV… about 20 seconds.</span>
+      </div>
+      <form id="profile-form" class="card" autocomplete="off">
+        <h2>About you</h2>
+        <div class="row">
+          <div><label>Full name</label><input type="text" data-k="name"></div>
+          <div><label>Email <small>(shown in applications)</small></label><input type="email" data-k="email"></div>
+          <div><label>Phone</label><input type="text" data-k="phone"></div>
+          <div><label>LinkedIn</label><input type="text" data-k="linkedin"></div>
+          <div><label>Country <small>(jobs must be open to it)</small></label><input type="text" data-k="location.country" list="country-list"></div>
+          <div><label>City</label><input type="text" data-k="location.city"></div>
+        </div>
+        <label>Short summary</label><textarea data-k="summary"></textarea>
+        <label>Education</label><textarea data-k="education"></textarea>
+        <label>Experience <small>(one per line)</small></label><textarea data-lines="experience" style="min-height:110px"></textarea>
+        <label>Skills</label><input type="text" data-list="skills">
+        <label>Languages you can work in</label><input type="text" data-list="languages">
+
+        <h2 style="margin-top:28px">What jobs to look for</h2>
+        <label>Job titles you want <small>(e.g. math tutor, data analyst)</small></label><textarea data-list="targetRoles"></textarea>
+        <label>Search words <small>(up to 12 are used for searching)</small></label><input type="text" data-list="searchTerms">
+        <label>Hide jobs whose title has <small>(optional. Empty = you see every option. Only for jobs you'd never do, e.g. driver, nurse)</small></label><input type="text" data-list="preferences.avoidInTitle" placeholder="(empty = show everything)">
+        <label>Job types</label>
+        <div class="checks" id="types"></div>
+        <label>How do you want to work?</label>
+        <div class="checks" id="modes"></div>
+        <label>Countries where you can work
+          <small>(your home country is always included; add others only if you can live and work there)</small></label>
+        <div class="chips" id="country-chips"></div>
+        <input type="text" id="country-input" list="country-list" placeholder="Type a country, then press Enter">
+        <datalist id="country-list"></datalist>
+        <p class="note" id="where-summary"></p>
+        <label>Anything else I should know <small>(salary wish, visa, schedule…)</small></label><textarea data-k="preferences.notes"></textarea>
+
+        <h2 style="margin-top:28px">Application email</h2>
+        <p class="hint">Used for the "Open in Gmail" button on jobs that take applications by email (and for Gmail drafts, if you turn them on). Empty = a short standard letter. You can use {title}, {company}, {name}, {phone}, {linkedin}, {email}.</p>
+        <label>Subject</label><input type="text" data-k="application.subjectTemplate">
+        <label>Text</label><textarea data-k="application.bodyTemplate" style="min-height:130px"></textarea>
+
+        <div class="save"><button class="btn" type="submit">Save profile</button><button class="link" type="button" id="redo-onb">Redo the quick setup chat</button></div>
+      </form>
+    </section>
+
+    <!-- SETTINGS -->
+    <section id="settings" class="tab">
+      <div class="head"><div><h1>Settings</h1><p>The defaults are good. Change things only if you want to.</p></div></div>
+      <form id="settings-form">
+        <div class="card">
+          <h2>What I do with good matches</h2>
+          <select data-s="applyMode" id="apply-mode" aria-label="Applications">
+            <option value="show">Show them here. For email jobs I write the email, you open it in Gmail and press Send</option>
+            <option value="draft">Prepare emails in my Gmail Drafts, I press Send</option>
+            <option value="send">Send the emails automatically from my Gmail</option>
+          </select>
+          <p class="note">Only for jobs that accept a CV by email. Everything else you open and apply yourself.</p>
+          <div id="gmail-need" class="callout" hidden></div>
+          <label class="toggle" style="margin-top:18px"><input type="checkbox" data-sb="bold"> <span>Bold mode: show me jobs even if I don't tick every box
+            <small class="hint" style="display:block;font-weight:400">Seniority, years of experience and degree requirements stop blocking. Only real blockers do: a required license, a language you don't speak, a country you can't work in, or a scam.</small></span></label>
+          <label class="toggle" id="report-toggle"><input type="checkbox" data-sb="emailReportToSelf"> <span id="report-toggle-text">Email me the report after each run <small class="hint" style="font-weight:400">(needs Gmail connected)</small></span></label>
+        </div>
+
+        <div class="card">
+          <h2>How picky should I be?</h2>
+          <div class="opts" id="tune"></div>
+          <details><summary class="hint">Exact limits</summary>
+          <div class="row">
+            <div><label>Good leads per run <small>(I stop when I reach this)</small></label><input type="number" min="5" max="300" data-s="dailyGoal"></div>
+            <div><label>Max per company per run <small>(so you don't look like spam)</small></label><input type="number" min="1" max="20" data-s="limits.maxPerCompany"></div>
+            <div><label>Minimum match score <small>(0–100, default 60)</small></label><input type="number" min="0" max="100" data-s="limits.minScore"></div>
+            <div><label>Max jobs the AI checks per run</label><input type="number" min="10" max="600" data-s="limits.maxCandidatesPerRun"></div>
+            <div><label>Max emails per run</label><input type="number" min="0" max="50" data-s="limits.maxEmailsPerRun"></div>
+            <div><label>Ignore jobs older than (days)</label><input type="number" min="1" max="120" data-s="limits.maxJobAgeDays"></div>
+          </div>
+          </details>
+        </div>
+
+        <div class="card">
+          <h2>Job sites <small class="hint" id="sites-total"></small></h2>
+          <p class="hint" style="margin:-4px 0 0">Everything is on by default. More sites = more options for you.</p>
+          <div id="sources"></div>
+        </div>
+
+        <div class="card" id="ai-card">
+          <h2>AI</h2>
+          <div class="row">
+            <div><label>Which AI reads the jobs</label><select data-s="llm.provider" id="ai-provider">
+              <option value="anthropic">Claude Haiku 5.5 (recommended, lowest cost)</option>
+              <option value="claude-cli">Claude on this PC (my own Claude plan, personal use)</option>
+              <option value="gemini">Gemini (API key)</option>
+            </select></div>
+            <div><label>Model <small>(empty = default)</small></label><input type="text" data-s="llm.model" placeholder="default"></div>
+          </div>
+          <div id="ai-key-row" class="row" style="margin-top:6px">
+            <div><label>Claude API key</label><input type="password" id="ai-key" placeholder="sk-ant-…" autocomplete="off"></div>
+            <div style="display:flex;align-items:flex-end;gap:10px;padding-bottom:2px"><button type="button" class="btn ghost" id="ai-key-save">Save key</button> <span id="ai-key-status"></span></div>
+          </div>
+        </div>
+        <div class="save"><button class="btn" type="submit">Save settings</button></div>
+      </form>
+    </section>
+
+    <!-- GMAIL + SCHEDULE -->
+    <section id="setup" class="tab">
+      <div class="head"><div><h1>Gmail &amp; daily schedule</h1><p>Gmail is only for email drafts and the daily report email. Everything else works without it.</p></div></div>
+      <div class="grid2">
+        <div class="card">
+          <h2>Gmail <small class="hint">(optional)</small> <span id="gmail-status"></span></h2>
+          <p class="hint">Connect only if you want me to prepare or send email applications, or email you the report.
+            I only create drafts and send those emails. I never read your inbox.</p>
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+            <button class="btn" id="gmail-btn">Connect Gmail</button>
+            <button class="btn danger" id="gmail-off" hidden>Disconnect</button>
+          </div>
+          <p class="note">A Google window opens: pick your account and press <b>Allow</b>. That's it.</p>
+          <p id="auth-link" class="callout" hidden>No Google tab opened? <a target="_blank" rel="noopener">Click here to sign in</a>.</p>
+          <details id="owner-setup" style="margin-top:12px"><summary class="hint">App owner setup (one time, not for users)</summary>
+            <ol class="how hint">
+              <li>In <a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noopener">Google Cloud</a>, enable the Gmail API for the app's project.</li>
+              <li><a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener">Clients</a> → Create client → <b>Desktop app</b> → Download JSON, and choose it here:
+                <input type="file" id="client-file" accept=".json,application/json"> <span id="client-status"></span></li>
+              <li><a href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noopener">Audience</a> → <b>Publish app</b> (In production), so sign-ins don't expire after 7 days and any Google account can connect.</li>
+            </ol>
+          </details>
+        </div>
+        <div class="card" id="sched-card">
+          <h2>Run every day <span id="sched-status"></span></h2>
+          <p class="hint">I run at this time when your PC is on (or as soon as it's turned on).</p>
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+            <input type="time" id="sched-time" value="10:00" style="width:140px">
+            <button class="btn" id="sched-on">Turn on</button>
+            <button class="btn ghost" id="sched-off">Turn off</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ACCOUNT (hosted version only) -->
+    <section id="account" class="tab"></section>
+  </main>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<script>window.TOKEN = '__TOKEN__';</script>
+<script>['compose', 'app', 'onboarding', 'hosted'].forEach(function (n) { document.write('<script src="' + UI_BASE + 'ui/' + n + '.js"><\/script>'); });</script>
+<script>boot();</script>
+</body>
+</html>

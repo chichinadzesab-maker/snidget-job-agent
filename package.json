@@ -1,0 +1,26 @@
+{
+  "name": "job-agent",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Personal job-search agent: finds remote jobs that fit a CV, prepares applications, reports daily.",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/ui/server.ts",
+    "agent": "node --disable-warning=ExperimentalWarning src/cli.ts",
+    "daily": "node --disable-warning=ExperimentalWarning src/cli.ts run",
+    "gmail-auth": "node --disable-warning=ExperimentalWarning src/cli.ts gmail-auth",
+    "check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.13.0",
+    "unpdf": "^2.2.2",
+    "zod": "^4.6.7"
+  }
+}

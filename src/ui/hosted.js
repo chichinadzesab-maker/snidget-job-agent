@@ -1,0 +1,164 @@
+// Online (hosted) version extras: plan badge, usage, upgrade, account page.
+// Local version: GET /api/me answers 404, so none of this turns on and the app works exactly as before.
+// Contract: research_notes/night/api-contract.md
+'use strict';
+const money = (c) => (c ? '$' + (c / 100).toFixed(c % 100 ? 2 : 0) : 'Free');
+const Hosted = {
+  on: false, me: null, plans: null,
+
+  /** Called with /api/state. Only the online version sends hosted:true (and "me"). */
+  enable(state) {
+    if (this.on && state?.me) { this.me = state.me; this.renderPlanBox(); return; } // fresh usage after each refresh
+    if (this.on || !state?.hosted) return;
+    this.on = true; this.me = state.me || { plan: {}, usage: {}, user: {} };
+    document.documentElement.classList.add('hosted');
+    $('#nav-account').hidden = false;
+    $('#ai-card').hidden = true;
+    $('#sched-card .hint').textContent = "I run every day at this hour in your time zone, even when your computer is off.";
+    this.renderPlanBox();
+    // Online, "email me" is the daily digest (sent by us, not from the user's Gmail).
+    const rt = $('#report-toggle-text');
+    if (rt) rt.innerHTML = state.digest?.available
+      ? 'Email me once a day when I find good fits <small class="hint" style="font-weight:400">(top 5, one click to unsubscribe)</small>'
+      : 'Daily email <small class="hint" style="font-weight:400">(coming soon)</small>';
+    if (!state.digest?.available) $('#report-toggle input')?.setAttribute('disabled', '');
+    // Gmail drafts / sending need Google's verification: until the server turns them on, offer only the Gmail button mode.
+    if (!this.me.features?.gmailSending) $$('#apply-mode option').forEach((o) => { if (o.value !== 'show') { o.disabled = true; o.textContent += ' (coming soon)'; } });
+    const q = new URLSearchParams(location.search);
+    if (q.get('gmail') === 'connected') setTimeout(() => toast('Gmail connected. Nice.'), 400);
+    if (q.get('gmail') === 'error') setTimeout(() => toast("Google sign-in didn't finish" + (q.get('reason') ? ': ' + q.get('reason') : '') + '. You can try again any time.', 7000), 400);
+    if (q.get('checkout') === 'success') setTimeout(() => this.waitForPlan(), 300);
+    if (q.has('gmail') || q.has('checkout')) history.replaceState(null, '', location.pathname + location.hash);
+  },
+  signedOut() { location.href = '/login?next=' + encodeURIComponent(location.pathname + location.hash); },
+  async reloadMe() { try { this.me = await api('/api/me'); this.renderPlanBox(); } catch {} return this.me; },
+
+  meter(label, used, max) {
+    if (!max) return '';
+    const pct = Math.min(100, Math.round((used / max) * 100));
+    return `<div class="meter"><div class="meter-top"><span>${esc(label)}</span><span class="mono">${used}/${max}</span></div><div class="prog"><span style="width:${pct}%;${pct >= 90 ? 'background:var(--warn)' : ''}"></span></div></div>`;
+  },
+  renderPlanBox() {
+    const m = this.me, p = m.plan || {}, u = m.usage || {};
+    const box = $('#plan-box'); box.hidden = false;
+    const paid = (p.priceCents || 0) > 0;
+    box.innerHTML = `<div class="plan-box"><div class="plan-top"><span class="plan-badge ${paid ? 'paid' : ''}">${esc(p.name || 'Free')}</span>
+      ${paid ? '' : '<button class="link" id="plan-up" type="button">Upgrade</button>'}</div>
+      ${this.meter('AI reads today', u.aiJobs || 0, p.maxAiJobsPerDay)}
+      ${this.meter('Runs today', u.runs || 0, p.runsPerDay)}</div>`;
+    $('#plan-up')?.addEventListener('click', () => this.upgrade());
+  },
+
+  async getPlans() {
+    if (!this.plans) this.plans = await api('/api/billing/plans');
+    return this.plans;
+  },
+  planList(plans, current) {
+    const perks = (p) => [
+      p.maxAiJobsPerDay ? `${p.maxAiJobsPerDay} jobs read by AI a day` : '',
+      p.runsPerDay ? `${p.runsPerDay} run${p.runsPerDay === 1 ? '' : 's'} a day` : '',
+      p.allowGmail ? `Gmail drafts${p.maxSendsPerDay ? ' and sending' : ''}` : 'Jobs shown in the app',
+      p.maxDraftsPerDay ? `Up to ${p.maxDraftsPerDay} drafts a day` : '',
+    ].filter(Boolean);
+    return `<div class="plans">${plans.map((p) => `<div class="plan ${p.id === current ? 'cur' : ''}">
+      <h3>${esc(p.name)}</h3><div class="price">${money(p.priceCents)}<small>${p.priceCents ? ' / month' : ''}</small></div>
+      <ul>${perks(p).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+      ${p.id === current ? '<span class="tag ok">Your plan</span>' : p.purchasable ? `<button class="btn small" data-buy="${esc(p.id)}">Choose ${esc(p.name)}</button>` : ''}
+    </div>`).join('')}</div>
+    <p class="note">Clear price, no hidden fees. Cancel or pause in two clicks from Account. 14-day money-back.</p>`;
+  },
+  async upgrade(reason) {
+    let plans;
+    try { plans = await this.getPlans(); } catch (e) { return toast(e.message); }
+    const d = document.createElement('dialog'); d.className = 'modal';
+    d.innerHTML = `<button class="link close" aria-label="Close">✕</button><div class="kicker">Plans</div>
+      <h2>${reason ? esc(reason) : 'More jobs, more help.'}</h2>
+      <p class="hint">Pick what fits. You can change or cancel any time.</p>${this.planList(plans, this.me.plan?.id)}`;
+    document.body.appendChild(d); d.showModal();
+    d.querySelector('.close').onclick = () => d.close();
+    d.addEventListener('close', () => d.remove());
+    $$('[data-buy]', d).forEach((b) => (b.onclick = () => this.checkout(b.dataset.buy, b)));
+  },
+  async checkout(planId, btn) {
+    if (btn) { btn.disabled = true; btn.textContent = 'Opening checkout…'; }
+    try {
+      const c = await api('/api/billing/checkout', { json: { planId } });
+      if (c.kind === 'redirect') { location.href = c.url; return; }
+      if (c.kind === 'paddle-js') {
+        await new Promise((res, rej) => { if (window.Paddle) return res(); const s = document.createElement('script'); s.src = 'https://cdn.paddle.com/paddle/v2/paddle.js'; s.onload = res; s.onerror = () => rej(new Error("The payment window didn't load. Check your connection and try again.")); document.head.appendChild(s); });
+        if (c.environment === 'sandbox') Paddle.Environment.set('sandbox');
+        Paddle.Initialize({ token: c.clientToken });
+        Paddle.Checkout.open({ items: [{ priceId: c.priceId, quantity: 1 }], customer: c.customer, customData: c.customData, settings: { successUrl: c.successUrl } });
+        $('dialog.modal')?.close();
+        this.waitForPlan();
+      }
+    } catch (e) { toast(e.message, 6000); }
+    finally { if (btn) { btn.disabled = false; btn.textContent = 'Choose plan'; } }
+  },
+  /** Access is granted by the payment webhook, so poll until the plan changes. */
+  async waitForPlan() {
+    const before = this.me?.plan?.id;
+    toast('Confirming your payment…', 8000);
+    for (let i = 0; i < 40; i++) {
+      await new Promise((r) => setTimeout(r, 3000));
+      const m = await this.reloadMe();
+      if (m?.plan?.id && m.plan.id !== before) { toast(`You're on ${m.plan.name} now. Thank you!`, 6000); this.renderAccount(); refresh().catch(() => {}); return; }
+    }
+  },
+
+  async renderAccount() {
+    const el = $('#account');
+    await this.reloadMe();
+    const m = this.me, p = m.plan || {}, s = m.subscription || {}, u = m.usage || {};
+    const end = s.currentPeriodEnd ? new Date(s.currentPeriodEnd).toLocaleDateString() : null;
+    const paid = (p.priceCents || 0) > 0;
+    el.innerHTML = `<div class="head"><div><h1>Account</h1><p>Your plan, your data, your call.</p></div></div>
+      <div class="grid2">
+        <div class="card">
+          <h2>Plan <span class="plan-badge ${paid ? 'paid' : ''}">${esc(p.name || 'Free')}</span></h2>
+          <p class="hint" style="margin-top:0">${paid ? `${money(p.priceCents)} a month. ` : 'Free forever, no card needed. '}${end ? (s.cancelAtPeriodEnd ? `Ends on ${end}. You won't be charged again.` : `Next charge on ${end}.`) : ''}</p>
+          ${this.meter('Jobs read by AI today', u.aiJobs || 0, p.maxAiJobsPerDay)}
+          ${this.meter('Runs today', u.runs || 0, p.runsPerDay)}
+          ${u.drafts ? this.meter('Drafts today', u.drafts, p.maxDraftsPerDay) : ''}
+          <div class="btns" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px">
+            <button class="btn" id="acc-up">${paid ? 'Change plan' : 'See plans'}</button>
+            ${paid ? '<button class="btn ghost" id="acc-portal">Cancel, pause or manage billing</button>' : ''}
+          </div>
+          ${paid ? '<p class="note">Cancel takes two clicks in the billing page. You keep your plan until the end of the paid month.</p>' : ''}
+        </div>
+        <div class="card">
+          <h2>Signed in</h2>
+          <p style="margin:0 0 14px">${esc(m.user?.email || '')}</p>
+          <button class="btn ghost" id="acc-out">Sign out</button>
+          <h2 style="margin-top:26px">Your data</h2>
+          <p class="hint" style="margin-top:0">Download everything I keep about you as one file: profile, settings, jobs, marks and runs. No passwords or tokens.</p>
+          <button class="btn ghost" id="acc-export">Download my data</button>
+        </div>
+      </div>
+      <div class="card danger-zone">
+        <h2>Delete my account</h2>
+        <p class="hint" style="margin-top:0">This deletes your CV, profile, jobs, history and login, and disconnects Gmail. It can't be undone.${paid ? ' Cancel your plan first so you are not charged again.' : ''}</p>
+        <label for="del-confirm">Type <b>DELETE</b> to confirm</label>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;max-width:520px"><input type="text" id="del-confirm" autocomplete="off" style="flex:1;min-width:160px"><button class="btn danger" id="acc-del" disabled>Delete everything</button></div>
+      </div>`;
+    $('#acc-up').onclick = () => this.upgrade();
+    $('#acc-portal') && ($('#acc-portal').onclick = async () => {
+      try { const r = await api('/api/billing/portal', { json: {} }); window.open(r.url, '_blank', 'noopener'); } catch (e) { toast(e.message); }
+    });
+    $('#acc-out').onclick = async () => { try { await api('/api/auth/logout', { json: {} }); } catch {} location.href = '/login'; };
+    $('#acc-export').onclick = async () => {
+      try {
+        const r = await fetch('/api/account/export', { headers: { 'x-token': window.TOKEN }, credentials: 'same-origin' });
+        if (!r.ok) throw new Error("I couldn't prepare the file. Please try again.");
+        const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = 'scoutly-my-data.json'; a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      } catch (e) { toast(e.message); }
+    };
+    $('#del-confirm').oninput = (e) => ($('#acc-del').disabled = e.target.value.trim() !== 'DELETE');
+    $('#acc-del').onclick = async () => {
+      try { await api('/api/account', { method: 'DELETE', json: { confirm: 'DELETE' } }); store.set('onb', null); store.set('onb.step', null); location.href = '/?deleted=1'; }
+      catch (e) { toast(e.message); }
+    };
+  },
+};
+window.Hosted = Hosted;

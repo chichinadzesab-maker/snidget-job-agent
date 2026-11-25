@@ -1,0 +1,27 @@
+{
+  "name": "",
+  "email": "",
+  "phone": "",
+  "linkedin": "",
+  "website": "",
+  "location": { "country": "", "city": "", "utcOffset": 0 },
+  "cvFile": "cv.pdf",
+  "summary": "",
+  "education": "",
+  "experience": [],
+  "skills": [],
+  "languages": [],
+  "targetRoles": [],
+  "searchTerms": [],
+  "preferences": {
+    "workModes": ["remote", "hybrid", "onsite"],
+    "countries": [],
+    "employmentTypes": ["full-time", "part-time", "contract", "freelance", "internship"],
+    "notes": "",
+    "avoidInTitle": []
+  },
+  "application": {
+    "subjectTemplate": "{title}",
+    "bodyTemplate": "Hello,\n\nPlease find attached my CV for the {title} position.\n\nBest regards,\n{name}\n{phone}"
+  }
+}

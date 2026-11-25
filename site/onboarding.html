@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Get started — {brand}</title>
+<link rel="stylesheet" href="style.css"><script src="brand.js"></script>
+<style>
+.shell{display:grid;grid-template-columns:1fr 330px;gap:24px;padding:10px 0 60px;align-items:start}
+@media(max-width:860px){.shell{grid-template-columns:1fr}.side .card{position:static}}
+.chat{min-height:420px}
+.bub{background:var(--card2);border:1px solid var(--line);border-radius:16px 16px 16px 4px;padding:14px 16px;margin:0 0 12px;max-width:560px;animation:in .35s ease both}
+.bub{width:fit-content}.bub.me{background:linear-gradient(120deg,rgba(124,92,255,.35),rgba(34,211,238,.25));border-radius:16px 16px 4px 16px;margin-left:auto}
+@keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.prog{height:6px;background:#1a1e3a;border-radius:9px;margin:8px 0 22px;overflow:hidden}.prog span{display:block;height:100%;width:0;background:var(--grad);transition:width .4s}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.chip{border:1px solid var(--line);background:var(--card);color:var(--text);padding:9px 14px;border-radius:99px;cursor:pointer;font:inherit}
+.chip[aria-pressed=true]{background:var(--grad);color:#06070d;border-color:transparent;font-weight:700}
+input[type=text],input[type=time],input[type=file]{background:#0a0c1a;border:1px solid var(--line);color:var(--text);border-radius:10px;padding:11px 12px;font:inherit;width:100%;max-width:420px}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.side .card{position:sticky;top:12px}
+.side h3{font-size:1rem}.f{padding:8px 6px;border-bottom:1px dashed var(--line);font-size:.88rem}
+.f b{color:var(--mut);font-weight:400}.f.on b{color:var(--c3);font-weight:700}.f.flash{animation:fl 1s}
+@keyframes fl{from{background:rgba(52,211,153,.3)}to{background:transparent}}
+.radar{width:140px;height:140px;border-radius:50%;margin:20px auto;border:1px solid var(--line);background:conic-gradient(from 0deg,rgba(34,211,238,.7),transparent 40%);animation:sp 1.6s linear infinite;box-shadow:0 0 40px rgba(34,211,238,.3)}
+@keyframes sp{to{transform:rotate(360deg)}}
+.job{margin-bottom:12px}
+.drop{border:2px dashed var(--c1);border-radius:18px;padding:26px 18px;text-align:center;cursor:pointer;background:rgba(124,92,255,.08);box-shadow:0 0 30px rgba(124,92,255,.25),inset 0 0 30px rgba(34,211,238,.06);transition:.2s;max-width:420px}
+.drop:hover,.drop.over{border-color:var(--c2);background:rgba(34,211,238,.1);box-shadow:0 0 40px rgba(34,211,238,.35)}
+.drop svg{width:44px;height:44px;stroke:var(--c2);fill:none;stroke-width:1.6}.drop b{display:block;margin-top:6px}.drop small{color:var(--mut)}
+.or{color:var(--mut);align-self:center}
+.f{display:flex;gap:10px;align-items:center}.f .ic{width:28px;height:28px;border-radius:9px;background:#1a1e3a;display:grid;place-items:center;flex:none;font-size:.9rem}
+.f.on .ic{background:rgba(52,211,153,.2)}.f .tx{flex:1;min-width:0;overflow-wrap:anywhere}.f .ck{color:var(--c3);font-weight:800;opacity:0}.f.on .ck{opacity:1}
+.f.on{background:rgba(52,211,153,.06);border-radius:8px}
+.skip{background:none;border:0;color:var(--mut);text-decoration:underline;cursor:pointer;font:inherit}
+</style></head><body>
+<div class="wrap">
+<nav class="top"><a class="logo" href="index.html"><i></i><span data-brand>Scoutly</span></a><div class="links"><span class="pill">Prototype: nothing is saved or uploaded</span></div></nav>
+<div class="prog" aria-hidden="true"><span id="prog"></span></div>
+<div class="shell">
+<main class="chat" id="chat" aria-live="polite"></main>
+<aside class="side"><div class="card"><h3>Your profile, filling live</h3><p style="color:var(--mut);font-size:.82rem;margin-top:0">Each answer fills a real setting. Change anything later.</p><div id="panel"></div></div></aside>
+</div></div>
+<script>
+var B=window.BRAND;
+var reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+var chat=document.getElementById('chat'),panel=document.getElementById('panel'),prog=document.getElementById('prog');
+var S={}; // answers
+var FIELDS=[
+ ['cv','CV','\u{1F4C4}','profile.cvFile'],['skills','Skills','\u{1F9E0}','profile.skills'],
+ ['roles','Looking for','\u{1F3AF}','profile.targetRoles'],['modes','Work style','\u{1F3E0}','preferences.workModes'],
+ ['countries','Where','\u{1F30D}','location.country + preferences.countries'],['types','Contract','\u{1F4DD}','preferences.employmentTypes'],
+ ['salary','Salary wish','\u{1F4B0}','preferences.notes'],['avoid','Hide titles with','\u{1F6AB}','preferences.avoidInTitle'],
+ ['apply','With matches','\u26A1','settings.applyMode'],['time','Daily run','\u23F0','schedule'],['gmail','Gmail','\u2709\uFE0F','Gmail connection']];
+function drawPanel(flash){
+ panel.innerHTML='';
+ FIELDS.forEach(function(f){var d=document.createElement('div');var v=S[f[0]];
+  d.className='f'+(v?' on':'')+(flash===f[0]?' flash':'');
+  d.setAttribute('data-field',f[3]);d.innerHTML='<span class="ic"></span><span class="tx"></span><span class="ck">\u2713</span>';d.children[0].textContent=f[2];d.children[1].textContent=f[1]+': '+(v||'...');panel.appendChild(d)});
+}
+function set(k,v){S[k]=Array.isArray(v)?v.join(', '):v;drawPanel(k)}
+function el(t,c,h){var e=document.createElement(t);if(c)e.className=c;if(h!=null)e.textContent=h;return e}
+function say(text,cls){var b=el('div','bub'+(cls?' '+cls:''),text);chat.appendChild(b);b.scrollIntoView({block:'nearest',behavior:reduce?'auto':'smooth'});return b}
+function wait(ms){return new Promise(function(r){setTimeout(r,reduce?0:ms)})}
+function clearCtl(){var c=document.getElementById('ctl');if(c)c.remove()}
+function ctl(){clearCtl();var c=el('div','');c.id='ctl';chat.appendChild(c);return c}
+function ask(){ // returns promise, resolved by control
+ return new Promise(function(res){window.__res=res});
+}
+function chips(c,opts,multi,preset){
+ var sel=preset?preset.slice():[];var w=el('div','chips');
+ opts.forEach(function(o){var b=el('button','chip',o);b.type='button';b.setAttribute('aria-pressed',sel.indexOf(o)>-1);
+  b.onclick=function(){var i=sel.indexOf(o);if(multi){if(i>-1)sel.splice(i,1);else sel.push(o)}else{sel=[o]}
+   w.querySelectorAll('.chip').forEach(function(x){x.setAttribute('aria-pressed',sel.indexOf(x.textContent)>-1)})};w.appendChild(b)});
+ c.appendChild(w);return function(){return sel}
+}
+function buttons(c,okLabel,skippable,onok,onskip,okRef){
+ var r=el('div','row');var ok=el('button','btn',okLabel||'Next');ok.type='button';ok.onclick=onok;r.appendChild(ok);
+ if(skippable){var s=el('button','skip','Skip this');s.type='button';s.onclick=onskip;r.appendChild(s)}c.appendChild(r);return ok}
+function done(){prog.style.width=Math.min(100,Math.round(step/TOTAL*100))+'%'}
+var step=0,TOTAL=9;
+var P=new URLSearchParams(location.search),DEMO=P.get('demo')==='1',STOP=P.has('stop')?+P.get('stop'):null;
+async function stage(n){if(DEMO&&STOP===n)await new Promise(function(){});if(DEMO)await wait(900)}
+var DEMOV={roles:'product designer, customer success',avoid:'intern, sales',salary:'$80k+'};
+
+var QS=[
+ {key:'roles',q:"First things first: what kind of job would make you happy on a Monday?",type:'text',ph:'e.g. product designer, customer success',hint:'Separate with commas. The agent also tries similar titles.',
+  fmt:function(v){return v.split(',').map(function(s){return s.trim()}).filter(Boolean)},react:"Nice. I'll look for those and their cousins."},
+ {key:'modes',q:"Where do you want to do it from?",type:'multi',opts:['Remote','Hybrid','Onsite'],preset:['Remote'],react:"Got it. Remote jobs are my favourite hunting ground."},
+ {key:'countries',q:"Which countries could you work in? Home country first.",type:'multi',opts:['United States','Canada','United Kingdom','Germany','Ireland','Australia','Anywhere (remote)'],preset:['United States'],react:"Noted. I'll skip anything you couldn't legally take."},
+ {key:'types',q:"What kind of contract suits you?",type:'multi',opts:['Full-time','Part-time','Contract','Internship'],preset:['Full-time'],react:"Done."},
+ {key:'salary',q:"Any salary wish? Totally optional. I won't hide good jobs that don't list pay.",type:'text',ph:'e.g. $80k+ (or leave empty)',optional:true,react:"Okay, I'll keep that in mind."},
+ {key:'avoid',q:"Any words you never want to see in a job title?",type:'text',ph:'e.g. intern, sales, night shift',optional:true,hint:'Comma separated.',fmt:function(v){return v.split(',').map(function(s){return s.trim()}).filter(Boolean)},react:"Blocked. Those won't reach you."},
+ {key:'apply',q:"When I find a great match, what should I do?",type:'single',opts:['Just show me','Prepare Gmail drafts','Send automatically'],preset:['Just show me'],react:"You can change this any time. Nothing is ever sent unless you pick that."},
+ {key:'time',q:"When should I do my daily run?",type:'time',def:'07:30',react:"Your shortlist will be waiting."}
+];
+
+async function typeLines(lines){for(var i=0;i<lines.length;i++){await wait(650);say(lines[i])}}
+async function start(){
+ drawPanel();
+ say("Hi, I'm your job agent. Drop your CV and I'll read it. Takes a few seconds.");
+ var c=ctl();var f=el('input');f.type='file';f.accept='.pdf,.doc,.docx,application/pdf';f.hidden=true;f.setAttribute('aria-hidden','true');
+ var z=el('div','drop');z.tabIndex=0;z.setAttribute('role','button');z.setAttribute('aria-label','Drop your CV here or press Enter to choose a file (simulated, nothing is uploaded)');
+ z.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0l-4 4m4-4l4 4M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3"/></svg><b>Drop your CV here or click to choose</b><small>PDF preferred</small>';
+ var r=el('div','row');var b=el('button','btn ghost','Use a sample CV');b.type='button';var or=el('span','or','or');r.appendChild(or);r.appendChild(b);
+ c.appendChild(f);c.appendChild(z);c.appendChild(r);
+ var go=function(name){clearCtl();say(name,'me');set('cv',name);cvFlow()};
+ z.onclick=function(){f.click()};z.onkeydown=function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();f.click()}};
+ ['dragover','dragenter'].forEach(function(n){z.addEventListener(n,function(e){e.preventDefault();z.classList.add('over')})});
+ ['dragleave','drop'].forEach(function(n){z.addEventListener(n,function(e){e.preventDefault();z.classList.remove('over')})});
+ z.addEventListener('drop',function(e){var x=e.dataTransfer.files[0];if(x)go(x.name)});
+ b.onclick=function(){go('sample-cv.pdf')};f.onchange=function(){if(f.files[0])go(f.files[0].name)};
+ await stage(0);if(DEMO)go('sample-cv.pdf');
+}
+async function cvFlow(){
+ step=1;done();
+ await typeLines(["Reading... one moment.","Hm. Okay. Looks alright. I think I can get you this job.","(Whichever one you pick. I'm confident, not magic.)"]);
+ set('skills','found 12 skills (sample)');
+ await wait(600);say("I found your skills and experience. You'll be able to review and fix them later. Now a few quick questions.");
+ for(var i=0;i<QS.length;i++){await question(QS[i],i+1)}
+ if(S.apply!=='Just show me'){await gmailQ()}else set('gmail','not needed');
+ hunt();
+}
+function question(q,n){
+ return new Promise(async function(resolve){
+  await wait(500);say(q.q);var c=ctl();var get;
+  var finish=function(val,skipped){clearCtl();var shown=Array.isArray(val)?val.join(', '):val;
+   say(skipped||!shown?'Skip':shown,'me');if(!skipped&&shown){set(q.key,q.fmt?q.fmt(shown):val)}
+   step++;done();setTimeout(function(){say(q.react);resolve()},reduce?0:400)};
+  if(q.type==='text'){var i=el('input');i.type='text';i.placeholder=q.ph;i.setAttribute('aria-label',q.q);c.appendChild(i);if(q.hint)c.appendChild(el('small','',q.hint)).style.color='var(--mut)';
+   get=function(){return i.value.trim()};setTimeout(function(){i.focus()},50);i.onkeydown=function(e){if(e.key==='Enter')ok.click()}}
+  else if(q.type==='time'){var t=el('input');t.type='time';t.value=q.def;t.setAttribute('aria-label','Daily run time');c.appendChild(t);get=function(){return t.value}}
+  else get=chips(c,q.opts,q.type==='multi',q.preset);
+  var ok=buttons(c,'Next',q.optional,function(){var v=get();if(!v||(Array.isArray(v)&&!v.length)){if(!q.optional)return;return finish('',true)}finish(v)},function(){finish('',true)});
+  await stage(n);
+  if(DEMO){if(q.type==='text')c.querySelector('input').value=DEMOV[q.key]||'';if(q.key==='apply')c.querySelectorAll('.chip')[1].click();ok.click()}
+ });
+}
+function gmailQ(){
+ return new Promise(async function(resolve){
+  await wait(500);say("Drafts need a Gmail connection. I only create drafts and read nothing else. Connect now, or later in settings?");
+  var c=ctl();
+  var fin=function(v){clearCtl();say(v,'me');set('gmail',v);step++;done();setTimeout(resolve,300)};
+  var r=el('div','row');var a=el('button','btn','Connect Gmail (simulated)');a.type='button';a.onclick=function(){fin('Connected (simulated)')};
+  var s=el('button','btn ghost','Later');s.type='button';s.onclick=function(){fin('Later')};r.appendChild(a);r.appendChild(s);c.appendChild(r);
+  await stage(9);if(DEMO)a.click();
+ });
+}
+async function hunt(){
+ await wait(500);say("That's everything. Time to hunt.");
+ var rd=el('div','radar');rd.setAttribute('role','img');rd.setAttribute('aria-label','Scanning');chat.appendChild(rd);await stage(10);
+ var log=el('div','bub mono','');chat.appendChild(log);
+ var sites=['Greenhouse boards','Lever boards','Ashby boards','Remote job boards','Government boards','Tech boards'];
+ for(var i=0;i<sites.length;i++){await wait(700);log.textContent='Scanning '+sites[i]+'... ('+Math.round((i+1)/sites.length*2700)+' of ~2,700 sites)'}
+ await wait(700);rd.remove();log.remove();step=TOTAL;done();
+ say("Found a first batch. Here is a taste (sample data, not real listings).");
+ var roles=(S.roles&&S.roles.split(', ')[0])||'your target role';
+ var list=[['Good fit','92%',roles+' (Senior)','Acme Labs · Remote'],['Good fit','87%',roles,'Northwind · Hybrid'],['Maybe','63%',roles+' (Associate)','Globex · Remote']];
+ list.forEach(function(j){var d=el('div','card job');var g=j[0]==='Good fit';
+  d.innerHTML='<span class="pill '+(g?'good':'maybe')+'"></span> <b class="s"></b><h3 class="t"></h3><small class="m" style="color:var(--mut)"></small>';
+  d.querySelector('.pill').textContent=j[0];d.querySelector('.s').textContent=j[1];d.querySelector('.t').textContent=j[2];d.querySelector('.m').textContent=j[3];chat.appendChild(d)});
+ await stage(11);
+ var r=el('div','row');var a=el('a','btn','See the plans');a.href='index.html#pricing';var h=el('a','btn ghost','Back to home');h.href='index.html';r.appendChild(a);r.appendChild(h);chat.appendChild(r);
+ say("I'll keep looking every day. No promises about the market, but I won't get tired.");
+}
+start();
+</script></body></html>

@@ -1,0 +1,654 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { applyCv, readCv } from '../../src/cv.ts';
+import type { LLM } from '../../src/llm/index.ts';
+import { ALL_SOURCES } from '../../src/sources/index.ts';
+import type { Config } from './config.ts';
+import { hmacHex, safeEqual } from './crypto.ts';
+import { REPO_ROOT, tx, type Pool } from './db.ts';
+import { disconnectGmail, finishGmailAuth, startGmailAuth } from './gmail-web.ts';
+import { signHs256, verifyJwt, type JwtOptions } from './jwt.ts';
+import { planOut, profileFromRow, profileToRow, settingsFromRow, settingsToRow, type PlanRow } from './mappers.ts';
+import { loginPage, previewCheckoutPage, previewPortalPage } from './pages.ts';
+import { fakeId, handlePaddleEvent, portalUrl, priceForPlan, signPaddle, verifyPaddleSignature } from './paddle.ts';
+import { planFor, rateLimit, reportRows, runsToday, totals, usageToday } from './repo.ts';
+import type { AuthAdmin, Storage } from './storage.ts';
+import { checkUnsubscribe, loginEmail, sendEmail, type Mailer } from './email.ts';
+import { canSendLogin } from './budget.ts';
+import { regroupByScore } from '../../src/report.ts';
+import { outboxPage, unsubscribePage } from './pages.ts';
+
+// HTTP API + pages. Same endpoints and JSON as the local src/ui/server.ts, but per logged-in user,
+// plus auth, billing, account export/delete. Contract: research_notes/night/api-contract.md.
+
+export interface AppDeps {
+  pool: Pool;
+  cfg: Config;
+  storage: Storage;
+  authAdmin: AuthAdmin;
+  llm: () => LLM; // CV reading
+  worker?: { kick(): void };
+  jwks?: { keys: any[] }; // tests
+  fetchImpl?: typeof fetch;
+  mailer?: Mailer; // login links (production) + preview outbox
+  log?: (s: string) => void;
+}
+
+interface User { id: string; email: string; csrf: string; via: 'cookie' | 'bearer' }
+
+const SITE_DIR = path.join(REPO_ROOT, 'site');
+const UI_DIR = path.join(REPO_ROOT, 'src', 'ui');
+const TYPES: Record<string, string> = {
+  '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webp': 'image/webp', '.txt': 'text/plain', '.woff2': 'font/woff2',
+};
+const SESSION_DAYS = 7;
+// Report / email pages show text that came from job sites: defense in depth, no script can ever run there.
+const NO_SCRIPT_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src https: data:; form-action 'none'; frame-ancestors 'none'; base-uri 'none'";
+const MAX_JSON = 1024 * 1024;
+const MAX_CV = 10 * 1024 * 1024;
+
+class HttpError extends Error {
+  status: number; extra: object;
+  constructor(status: number, message: string, extra: object = {}) { super(message); this.status = status; this.extra = extra; }
+}
+
+async function readBody(req: http.IncomingMessage, limit: number): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const c of req) {
+    size += (c as Buffer).length;
+    if (size > limit) throw new HttpError(413, `Too large (max ${Math.round(limit / 1048576)} MB).`);
+    chunks.push(c as Buffer);
+  }
+  return Buffer.concat(chunks);
+}
+
+function send(res: http.ServerResponse, code: number, body: unknown, type = 'application/json', headers: Record<string, string | string[]> = {}) {
+  if (res.headersSent) return;
+  res.writeHead(code, { 'Content-Type': `${type}; charset=utf-8`, 'Cache-Control': 'no-store', ...headers });
+  res.end(type === 'application/json' && typeof body !== 'string' ? JSON.stringify(body) : (body as any));
+}
+
+const decode = (v: string) => { try { return decodeURIComponent(v); } catch { return ''; } }; // a broken cookie must not cause a 500
+const parseCookies = (h = '') => Object.fromEntries(h.split(';').map((p) => p.trim().split('=')).filter((x) => x.length >= 2).map(([k, ...v]) => [k, decode(v.join('='))]));
+
+/** Client IP for rate limits. On Fly.io the proxy sets Fly-Client-IP (clients cannot override it there). */
+const clientIp = (req: http.IncomingMessage) =>
+  String((process.env.FLY_APP_NAME && req.headers['fly-client-ip']) || req.socket.remoteAddress || '?');
+
+/** Small in-memory sliding-window limiter (per process; enough for one API machine). */
+export function memoryLimiter(max: number, windowMs: number) {
+  const hits = new Map<string, number[]>();
+  return (key: string, now = Date.now()): boolean => {
+    if (hits.size > 50_000) hits.clear(); // never grows without bound
+    const list = (hits.get(key) ?? []).filter((t) => t > now - windowMs);
+    if (list.length >= max) { hits.set(key, list); return false; }
+    list.push(now); hits.set(key, list);
+    return true;
+  };
+}
+
+/** Drops the query string (sign-in tokens, unsubscribe tokens, OAuth codes) before a URL is written to the logs. */
+export const logUrl = (u: string | undefined) => String(u ?? '').split('?')[0];
+
+export function createApp(d: AppDeps): http.RequestListener {
+  const { pool, cfg } = d;
+  const fetchImpl = d.fetchImpl ?? fetch;
+  const preview = cfg.mode === 'preview';
+  const secure = cfg.appUrl.startsWith('https://');
+  // Server-sent magic links: always in preview (shown on screen + outbox), in production when an email provider is set.
+  const serverLogin = preview || (!!d.mailer && cfg.email.provider === 'resend');
+  const brand = { brand: cfg.email.brand, postalAddress: cfg.email.postalAddress, appUrl: cfg.appUrl };
+  // Sign-in emails per client IP (the per-address limit alone lets one client mail thousands of different addresses).
+  const magicIpLimit = memoryLimiter(20, 60 * 60_000);
+  const jwtOpts: JwtOptions = { mode: cfg.jwt.mode, secret: cfg.jwt.secret, jwksUrl: cfg.jwt.jwksUrl, issuer: cfg.jwt.issuer || undefined, audience: cfg.jwt.audience, jwks: d.jwks, fetchImpl };
+
+  // ---------------------------------------------------------------- sessions (httpOnly cookie, HMAC-signed)
+  const signSession = (uid: string, email: string) => {
+    const payload = Buffer.from(JSON.stringify({ u: uid, e: email, x: Date.now() + SESSION_DAYS * 86_400_000, c: crypto.randomBytes(16).toString('hex') })).toString('base64url');
+    return `${payload}.${hmacHex(cfg.sessionSecret, payload)}`;
+  };
+  const readSession = (v: string | undefined) => {
+    if (!v) return null;
+    const [payload, sig] = v.split('.');
+    if (!payload || !sig || !safeEqual(sig, hmacHex(cfg.sessionSecret, payload))) return null;
+    try {
+      const s = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+      return s.x > Date.now() ? s as { u: string; e: string; x: number; c: string } : null;
+    } catch { return null; }
+  };
+  const cookie = (value: string, maxAgeSec: number) =>
+    `sid=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}${secure ? '; Secure' : ''}`;
+
+  async function currentUser(req: http.IncomingMessage): Promise<User | null> {
+    const auth = req.headers.authorization;
+    if (auth?.startsWith('Bearer ')) {
+      try {
+        const c = await verifyJwt(auth.slice(7), jwtOpts);
+        return { id: c.sub, email: String(c.email ?? ''), csrf: '', via: 'bearer' };
+      } catch { return null; }
+    }
+    const s = readSession(parseCookies(req.headers.cookie).sid);
+    if (!s) return null;
+    // Signed out sessions stay dead even if someone kept a copy of the cookie.
+    if ((await pool.query('select 1 from public.login_tokens_used where token_hash = $1', [sessionKey(s.c)])).rowCount) return null;
+    return { id: s.u, email: s.e, csrf: s.c, via: 'cookie' };
+  }
+  const sessionKey = (nonce: string) => crypto.createHash('sha256').update('session:' + nonce).digest('hex');
+
+  async function requireUser(req: http.IncomingMessage, method: string): Promise<User> {
+    const u = await currentUser(req);
+    if (!u) throw new HttpError(401, 'Please log in.', { login: '/login' });
+    // CSRF: cookie sessions must send the page's token on every change (the UI sends x-token on all calls).
+    if (u.via === 'cookie' && method !== 'GET' && !safeEqual(String(req.headers['x-token'] ?? ''), u.csrf)) {
+      throw new HttpError(403, 'Bad token, reload the page.');
+    }
+    const ok = await pool.query('select 1 from public.profiles where id = $1', [u.id]);
+    if (!ok.rowCount) throw new HttpError(401, 'Account not found. Please log in again.', { login: '/login' });
+    return u;
+  }
+
+  // ---------------------------------------------------------------- state helpers
+  async function gmailStatus(uid: string, plan: PlanRow) {
+    const g = (await pool.query('select google_email from public.gmail_connections where user_id = $1 and revoked_at is null', [uid])).rows[0];
+    return { clientFile: cfg.gmail.enabled && plan.allow_gmail, email: g?.google_email ?? null };
+  }
+
+  async function me(u: User) {
+    const plan = await planFor(pool, u.id);
+    const sub = (await pool.query('select * from public.subscriptions where user_id = $1', [u.id])).rows[0];
+    const usage = await usageToday(pool, u.id);
+    return {
+      mode: preview ? 'preview' : 'production',
+      user: { id: u.id, email: u.email || (await pool.query('select email from public.profiles where id = $1', [u.id])).rows[0]?.email || '' },
+      plan: planOut(plan),
+      subscription: sub ? { planId: sub.plan_id, status: sub.status, currentPeriodEnd: sub.current_period_end, cancelAtPeriodEnd: sub.cancel_at_period_end, provider: sub.provider } : null,
+      usage: { day: new Date().toISOString().slice(0, 10), candidates: usage.candidates, aiJobs: usage.ai_jobs, drafts: usage.drafts, sends: usage.sends, runs: await runsToday(pool, u.id) },
+      features: { digest: !!d.mailer, gmail: cfg.gmail.enabled && plan.allow_gmail, gmailSending: cfg.gmail.enabled && cfg.gmail.sendEnabled && plan.allow_gmail, billing: preview || !!(cfg.paddle.clientToken && Object.keys(cfg.paddle.prices).length) },
+    };
+  }
+
+  async function profileJson(uid: string) {
+    const row = (await pool.query('select * from public.profiles where id = $1', [uid])).rows[0];
+    const p = profileFromRow(row);
+    delete (p as any).dir;
+    return { profile: p, isExample: !String(row.name ?? '').trim() };
+  }
+
+  const aiForSettings = () => ({ provider: (cfg.ai.provider === 'claude-cli' ? 'claude-cli' : 'anthropic') as 'anthropic' | 'claude-cli', model: cfg.ai.model, chunkSize: cfg.ai.chunkSize });
+
+  async function state(u: User) {
+    const { profile, isExample } = await profileJson(u.id);
+    const srow = (await pool.query('select * from public.user_settings where user_id = $1', [u.id])).rows[0];
+    const settings = settingsFromRow(srow, aiForSettings());
+    const plan = await planFor(pool, u.id);
+    const cv = (await pool.query('select 1 from public.cv_files where user_id = $1 and is_active', [u.id])).rowCount;
+    const last = (await pool.query(`select finished_at, stats from public.runs where user_id = $1 and status = 'done' order by id desc limit 1`, [u.id])).rows[0];
+    const report = (await pool.query('select 1 from public.daily_summaries where user_id = $1 limit 1', [u.id])).rowCount;
+    return {
+      hosted: true,
+      profileId: u.id,
+      profile,
+      isExample,
+      settings: { ...settings, companies: undefined },
+      cv: !!cv,
+      gmail: await gmailStatus(u.id, plan),
+      ai: { anthropicKey: true },
+      sources: ALL_SOURCES.filter((s) => s.name !== 'freelancer').map((s) => ({
+        name: s.name, label: s.label, group: s.group ?? 'Other job sites', homepage: s.homepage,
+        sites: s.siteCount?.(settings) ?? 1, needsKey: !!s.needsKey,
+      })),
+      schedule: { on: !srow.paused, nextRun: srow.paused ? null : `daily at ${String(srow.run_hour).padStart(2, '0')}:00 (${srow.timezone})`, hour: srow.run_hour, timezone: srow.timezone },
+      totals: await totals(pool, u.id, settings.limits.minScore),
+      lastRun: last ? { finishedAt: last.finished_at, stats: last.stats } : null,
+      hasReport: !!report,
+      // Online: "email me" = the daily digest email (not Gmail). available=false when no email provider is set up.
+      digest: { available: !!d.mailer, on: settings.emailReportToSelf },
+      me: await me(u),
+    };
+  }
+
+  async function runStatus(uid: string) {
+    const r = (await pool.query('select * from public.runs where user_id = $1 order by id desc limit 1', [uid])).rows[0];
+    if (!r) return { running: false, lines: [], exitCode: null, startedAt: '', status: null, waitingForAi: false };
+    const lines = (await pool.query('select message from public.run_logs where run_id = $1 order by id', [r.id])).rows.map((x) => x.message);
+    if (r.status === 'queued') lines.unshift('Waiting for a free worker…');
+    if (r.error && r.status !== 'running') lines.push(r.status === 'queued' ? `Will retry: ${r.error}` : r.error);
+    return {
+      running: r.status === 'queued' || r.status === 'running', lines,
+      exitCode: r.status === 'done' ? 0 : r.status === 'failed' || r.status === 'canceled' ? 1 : null,
+      startedAt: (r.started_at ?? r.created_at)?.toISOString?.() ?? '', status: r.status, waitingForAi: r.phase === 'ai',
+    };
+  }
+
+  async function exportAccount(uid: string) {
+    const q = async (sql: string) => (await pool.query(sql, [uid])).rows;
+    return {
+      exportedAt: new Date().toISOString(),
+      profile: (await q('select * from public.profiles where id = $1'))[0],
+      settings: (await q('select * from public.user_settings where user_id = $1'))[0],
+      subscription: (await q('select plan_id, status, provider, current_period_end, cancel_at_period_end, created_at from public.subscriptions where user_id = $1'))[0],
+      matches: await q(`select m.*, j.title, j.company, j.url from public.matches m join public.jobs j on j.id = m.job_id where m.user_id = $1 and m.verdict <> 'filtered'`),
+      applications: await q('select * from public.applications where user_id = $1'),
+      marks: await q('select * from public.marks where user_id = $1'),
+      runs: await q('select id, status, trigger, started_at, finished_at, stats, error, created_at from public.runs where user_id = $1'),
+      usage: await q('select * from public.usage_counters where user_id = $1'),
+      cvFiles: await q('select storage_path, file_name, size_bytes, created_at from public.cv_files where user_id = $1'),
+      dailySummaries: await q('select day, counts, headline, created_at from public.daily_summaries where user_id = $1'),
+      gmail: await q('select google_email, connected_at, last_used_at from public.gmail_connections where user_id = $1'),
+    };
+  }
+
+  // ---------------------------------------------------------------- preview: fake Paddle events
+  async function sendPreviewEvent(uid: string, type: string, sub: Record<string, unknown>) {
+    const body = JSON.stringify({ event_id: fakeId('evt'), event_type: type, occurred_at: new Date().toISOString(), notification_id: fakeId('ntf'), data: { ...sub, custom_data: { user_id: uid } } });
+    const res = await fetchImpl(`http://127.0.0.1:${cfg.port}/webhooks/paddle`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'Paddle-Signature': signPaddle(body, cfg.paddle.webhookSecrets[0]) }, body,
+    });
+    if (!res.ok) throw new Error(`webhook answered ${res.status}`);
+  }
+  async function previewSub(uid: string, overrides: { planId?: string; status?: string; scheduled?: string | null; periodDays?: number }) {
+    const cur = (await pool.query('select * from public.subscriptions where user_id = $1', [uid])).rows[0];
+    const planId = overrides.planId ?? cur?.plan_id ?? 'basic';
+    const now = Date.now();
+    const ends = new Date(now + (overrides.periodDays ?? 30) * 86_400_000).toISOString();
+    return {
+      id: cur?.provider_subscription_id ?? fakeId('sub'), customer_id: cur?.provider_customer_id ?? fakeId('ctm'),
+      status: overrides.status ?? 'active', items: [{ price: { id: priceForPlan(cfg, planId) } }],
+      current_billing_period: overrides.status === 'canceled' ? null : { starts_at: new Date(now).toISOString(), ends_at: ends },
+      scheduled_change: overrides.scheduled ? { action: overrides.scheduled, effective_at: ends, resume_at: null } : null,
+    };
+  }
+
+  // ---------------------------------------------------------------- static files
+  function serveFile(res: http.ServerResponse, file: string, cacheSec = 300) {
+    if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return send(res, 404, 'Not found', 'text/plain');
+    const type = TYPES[path.extname(file).toLowerCase()] ?? 'application/octet-stream';
+    res.writeHead(200, { 'Content-Type': type.startsWith('text/') ? `${type}; charset=utf-8` : type, 'Cache-Control': `public, max-age=${cacheSec}` });
+    res.end(fs.readFileSync(file));
+  }
+
+  // ---------------------------------------------------------------- router
+  async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
+    const url = new URL(req.url ?? '/', 'http://x');
+    const p = url.pathname;
+    const method = req.method ?? 'GET';
+    const json = async () => {
+      const raw = (await readBody(req, MAX_JSON)).toString('utf8');
+      try { return JSON.parse(raw || '{}'); } catch { throw new HttpError(400, 'Bad JSON'); }
+    };
+
+    if (p === '/health') return send(res, 200, { ok: true, mode: cfg.mode });
+
+    // Paddle webhook: raw body first, signature before anything else.
+    if (method === 'POST' && p === '/webhooks/paddle') {
+      const raw = await readBody(req, MAX_JSON);
+      const v = verifyPaddleSignature(raw, req.headers['paddle-signature'] as string | undefined, cfg.paddle.webhookSecrets, cfg.paddle.toleranceSec);
+      if (!v.ok) { d.log?.(`paddle webhook rejected: ${v.reason}`); return send(res, 401, { error: 'invalid signature' }); }
+      const r = await handlePaddleEvent(pool, cfg, raw.toString('utf8'));
+      return send(res, r.status, { ok: r.status === 200, outcome: r.outcome });
+    }
+
+    if (method === 'GET' && p === '/gmail/callback') {
+      const code = url.searchParams.get('code'), st = url.searchParams.get('state');
+      if (!code || !st) return send(res, 302, '', 'text/plain', { Location: `/app?gmail=error&reason=${encodeURIComponent(url.searchParams.get('error') ?? 'cancelled')}` });
+      try {
+        await finishGmailAuth(pool, cfg, code, st, (await currentUser(req))?.id ?? null);
+        return send(res, 302, '', 'text/plain', { Location: '/app?gmail=connected' });
+      } catch (e) {
+        return send(res, 302, '', 'text/plain', { Location: `/app?gmail=error&reason=${encodeURIComponent((e as Error).message.slice(0, 200))}` });
+      }
+    }
+
+    // ---- daily email unsubscribe (no login: the signed token proves the link came from our email).
+    // GET shows a confirm button (link scanners must not unsubscribe people); POST does it (also RFC 8058 one-click).
+    if (p === '/unsubscribe' && (method === 'GET' || method === 'POST')) {
+      const uidQ = String(url.searchParams.get('u') ?? ''), tok = String(url.searchParams.get('t') ?? '');
+      if (!checkUnsubscribe(cfg.sessionSecret, uidQ, tok)) return send(res, 400, unsubscribePage('bad', '', ''), 'text/html');
+      if (method === 'GET') return send(res, 200, unsubscribePage('ask', uidQ, tok), 'text/html');
+      await readBody(req, MAX_JSON);
+      await pool.query('update public.user_settings set email_report_to_self = false where user_id = $1', [uidQ]);
+      return send(res, 200, unsubscribePage('done', uidQ, tok), 'text/html');
+    }
+
+    // ---- preview only: every email the server "sent" (nothing leaves the PC)
+    if (preview && method === 'GET' && (p === '/dev/outbox' || p.startsWith('/dev/outbox/'))) {
+      const id = p.slice('/dev/outbox/'.length);
+      if (id) {
+        const r = (await pool.query('select html from public.email_log where id = $1', [Number(id) || 0])).rows[0];
+        return r?.html ? send(res, 200, r.html, 'text/html', { 'Content-Security-Policy': NO_SCRIPT_CSP }) : send(res, 404, 'Not found', 'text/plain');
+      }
+      const rows = (await pool.query('select id, kind, to_email, subject, status, error, headers, text_body, created_at from public.email_log order by id desc limit 100')).rows;
+      return send(res, 200, outboxPage(rows), 'text/html');
+    }
+
+    // ---- pages
+    if (method === 'GET' && (p === '/app' || p === '/app/')) {
+      const u = await currentUser(req);
+      if (!u || u.via !== 'cookie') return send(res, 302, '', 'text/plain', { Location: '/login' });
+      const html = fs.readFileSync(path.join(UI_DIR, 'index.html'), 'utf8').replaceAll('__TOKEN__', u.csrf);
+      return send(res, 200, html, 'text/html');
+    }
+    let m: RegExpMatchArray | null;
+    if (method === 'GET' && (m = p.match(/^\/app\/ui\/(assets\/)?([\w.-]+\.(css|js|jpg|jpeg|png|svg|webp))$/)) && !m[2].startsWith('.')) {
+      return serveFile(res, path.join(UI_DIR, m[1] ? 'assets' : '', m[2]));
+    }
+    if (method === 'GET' && p === '/login') {
+      const f = path.join(UI_DIR, 'login.html');
+      return fs.existsSync(f) ? serveFile(res, f, 0) : send(res, 200, loginPage(), 'text/html');
+    }
+    if (method === 'GET' && p === '/report') {
+      const u = await currentUser(req);
+      if (!u) return send(res, 302, '', 'text/plain', { Location: '/login' });
+      const r = (await pool.query('select report_html from public.daily_summaries where user_id = $1 order by day desc limit 1', [u.id])).rows[0];
+      return r?.report_html ? send(res, 200, r.report_html, 'text/html', { 'Content-Security-Policy': NO_SCRIPT_CSP }) : send(res, 404, 'No report yet.', 'text/plain');
+    }
+    if (preview && p.startsWith('/preview/')) return handlePreview(req, res, url, method);
+    if (method === 'GET' && !p.startsWith('/api/')) {
+      if (p === '/') return serveFile(res, path.join(SITE_DIR, 'index.html'), 60);
+      if ((m = p.match(/^\/((?:assets\/)?[\w-][\w.-]*)$/)) && TYPES[path.extname(m[1]).toLowerCase()]) return serveFile(res, path.join(SITE_DIR, m[1]));
+      return send(res, 404, 'Not found', 'text/plain');
+    }
+    if (!p.startsWith('/api/')) return send(res, 404, { error: 'Not found' });
+
+    // ---- auth (no login needed)
+    if (p.startsWith('/api/auth/')) {
+      switch (`${method} ${p}`) {
+        case 'GET /api/auth/config':
+          return send(res, 200, preview ? { mode: 'preview', magicLink: 'server', googleLogin: false }
+            : { mode: 'supabase', magicLink: serverLogin ? 'server' : 'supabase', supabaseUrl: cfg.supabase.url, supabaseAnonKey: cfg.supabase.anonKey, googleLogin: true });
+        case 'POST /api/auth/magic-link': {
+          if (!serverLogin) throw new HttpError(400, 'Use Supabase login in the browser (signInWithOtp), then POST /api/auth/session.');
+          const { email } = await json();
+          const e = String(email ?? '').trim().toLowerCase();
+          if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) || e.length > 200) throw new HttpError(400, 'Please enter a valid email.');
+          if (!preview && !magicIpLimit(clientIp(req))) throw new HttpError(429, 'Too many sign-in links from this network. Please wait an hour.');
+          // At most 5 links per address per hour (stops using us to spam someone's inbox).
+          const recent = (await pool.query(`select count(*)::int n from public.email_log where kind = 'login' and lower(to_email) = $1 and created_at > now() - interval '1 hour'`, [e])).rows[0].n;
+          if (recent >= 5) throw new HttpError(429, 'Too many sign-in links for this email. Please wait an hour, or use the newest link you got.');
+          const payload = Buffer.from(JSON.stringify({ e, x: Date.now() + 15 * 60_000, n: crypto.randomBytes(8).toString('hex') })).toString('base64url');
+          const link = `/api/auth/callback?token=${payload}.${hmacHex(cfg.sessionSecret, 'magic:' + payload)}`;
+          if (d.mailer) {
+            // Free email plan: sign-in emails may use the whole daily/monthly limit (digests stop earlier).
+            if (!preview && !(await canSendLogin(pool, cfg))) throw new HttpError(503, "We can't send sign-in emails right now (daily email limit reached). Please try again in a few hours.");
+            const r = await sendEmail(pool, d.mailer, 'login', null, loginEmail(brand, e, cfg.appUrl + link));
+            if (!r.ok && !preview) throw new HttpError(502, "I couldn't send the email just now. Please try again in a minute.");
+          }
+          return send(res, 200, preview ? { ok: true, previewLink: link } : { ok: true });
+        }
+        case 'GET /api/auth/callback': {
+          if (!serverLogin) throw new HttpError(404, 'Not found');
+          const [payload, sig] = String(url.searchParams.get('token') ?? '').split('.');
+          if (!payload || !sig || !safeEqual(sig, hmacHex(cfg.sessionSecret, 'magic:' + payload))) throw new HttpError(400, 'This link is not valid.');
+          const t = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+          if (t.x < Date.now()) throw new HttpError(400, 'This link has expired. Ask for a new one.');
+          const json_ = url.searchParams.get('format') === 'json' && preview;
+          if (!json_) {
+            // Single use (email scanners may open links too, but a used link only fails for the second opener).
+            await pool.query('delete from public.login_tokens_used where expires_at < now()');
+            const used = await pool.query(`insert into public.login_tokens_used (token_hash, expires_at) values ($1, to_timestamp($2 / 1000.0))
+                                           on conflict do nothing`, [crypto.createHash('sha256').update(payload).digest('hex'), t.x]);
+            if (!used.rowCount) return send(res, 302, '', 'text/plain', { Location: '/login?used=1' });
+          }
+          const uid = await d.authAdmin.ensureUser(t.e);
+          if (url.searchParams.get('format') === 'json' && preview) {
+            const now = Math.floor(Date.now() / 1000);
+            return send(res, 200, { accessToken: signHs256({ sub: uid, email: t.e, aud: 'authenticated', role: 'authenticated', iat: now, exp: now + 3600 }, cfg.jwt.secret) });
+          }
+          return send(res, 302, '', 'text/plain', { Location: '/app', 'Set-Cookie': cookie(signSession(uid, t.e), SESSION_DAYS * 86400) });
+        }
+        case 'POST /api/auth/session': {
+          const { accessToken } = await json();
+          let c;
+          try { c = await verifyJwt(String(accessToken ?? ''), jwtOpts); } catch (e) { throw new HttpError(401, `Login failed: ${(e as Error).message}`); }
+          const ok = await pool.query('select 1 from public.profiles where id = $1', [c.sub]);
+          if (!ok.rowCount) throw new HttpError(401, 'Account not found.');
+          return send(res, 200, { ok: true }, 'application/json', { 'Set-Cookie': cookie(signSession(c.sub, String(c.email ?? '')), SESSION_DAYS * 86400) });
+        }
+        case 'POST /api/auth/logout': {
+          const s = readSession(parseCookies(req.headers.cookie).sid);
+          if (s) {
+            await pool.query(`insert into public.login_tokens_used (token_hash, expires_at) values ($1, to_timestamp($2 / 1000.0)) on conflict do nothing`, [sessionKey(s.c), s.x]);
+          }
+        }
+          return send(res, 200, { ok: true }, 'application/json', { 'Set-Cookie': cookie('', 0) });
+      }
+      throw new HttpError(404, 'Not found');
+    }
+
+    // ---- everything else needs a user
+    const u = await requireUser(req, method);
+    const uid = u.id;
+    switch (`${method} ${p}`) {
+      case 'GET /api/state': return send(res, 200, await state(u));
+      case 'GET /api/me': return send(res, 200, await me(u));
+
+      case 'GET /api/jobs': {
+        const minScore = (await pool.query('select min_score from public.user_settings where user_id = $1', [uid])).rows[0]?.min_score ?? 60;
+        const rows = regroupByScore(await reportRows(pool, uid, null), minScore);
+        return send(res, 200, rows.map((r) => ({
+          id: r.job.id, workMode: r.job.workMode, title: r.job.title, company: r.job.company, location: r.job.locationText,
+          salary: r.job.salary, url: r.job.url, source: r.job.source, score: r.score, verdict: r.verdict,
+          eligibility: r.eligibility, reasons: r.reasons, missing: r.missing, channel: r.channel,
+          status: r.status, target: r.target, mark: r.mark, foundAt: r.foundAt,
+        })));
+      }
+
+      case 'POST /api/jobs/mark': {
+        const { jobId, mark } = await json();
+        if (![null, 'applied', 'interviewing', 'offer', 'rejected', 'hidden'].includes(mark)) throw new HttpError(400, 'Bad mark');
+        if (typeof jobId !== 'string') throw new HttpError(400, 'Bad job');
+        if (!mark) await pool.query('delete from public.marks where user_id = $1 and job_id = $2', [uid, jobId]);
+        else {
+          const r = await pool.query(`insert into public.marks (user_id, job_id, mark) select $1, id, $3 from public.jobs where id = $2
+                                      on conflict (user_id, job_id) do update set mark = excluded.mark, created_at = now()`, [uid, jobId, mark]);
+          if (!r.rowCount) throw new HttpError(404, 'Job not found');
+        }
+        return send(res, 200, { ok: true });
+      }
+
+      case 'POST /api/profile': {
+        const row = profileToRow(await json());
+        const cols = Object.keys(row);
+        await pool.query(`update public.profiles set ${cols.map((c, i) => `${c} = $${i + 2}`).join(', ')} where id = $1`, [uid, ...Object.values(row)]);
+        return send(res, 200, { ok: true });
+      }
+
+      case 'POST /api/settings': {
+        const s = await json();
+        const plan = await planFor(pool, uid);
+        const old = (await pool.query('select bold from public.user_settings where user_id = $1', [uid])).rows[0];
+        const { row, clamped } = settingsToRow(s, plan, cfg.gmail.enabled && cfg.gmail.sendEnabled);
+        const cols = Object.keys(row);
+        await pool.query(`update public.user_settings set ${cols.map((c, i) => `${c} = $${i + 2}`).join(', ')} where user_id = $1`,
+          [uid, ...Object.values(row).map((v) => (typeof v === 'object' && v !== null ? JSON.stringify(v) : v))]);
+        const reopened = row.bold && !old.bold ? (await pool.query(`delete from public.matches where user_id = $1 and verdict = 'skip'`, [uid])).rowCount : 0;
+        return send(res, 200, { ok: true, reopened, clamped });
+      }
+
+      case 'POST /api/cv': {
+        const data = await readBody(req, MAX_CV);
+        if (data.subarray(0, 4).toString() !== '%PDF') throw new HttpError(400, 'Please choose a PDF file.');
+        if (!(await rateLimit(pool, uid, 'cv', cfg.cvParsesPerDay, 86400))) throw new HttpError(429, `You can upload ${cfg.cvParsesPerDay} CVs per day. Please try again tomorrow.`);
+        const objectPath = `${uid}/cv.pdf`;
+        await d.storage.put(objectPath, data, 'application/pdf');
+        await tx(pool, async (c) => {
+          await c.query('update public.cv_files set is_active = false where user_id = $1 and storage_path <> $2', [uid, objectPath]);
+          await c.query(`insert into public.cv_files (user_id, storage_path, file_name, size_bytes, is_active) values ($1,$2,'cv.pdf',$3,true)
+                         on conflict (storage_path) do update set size_bytes = excluded.size_bytes, is_active = true, created_at = now()`, [uid, objectPath, data.length]);
+        });
+        const { profile, isExample } = await profileJson(uid);
+        try {
+          const cv = await readCv(data, d.llm());
+          const filled = applyCv(profile, cv, isExample);
+          const row = profileToRow(filled);
+          const cols = Object.keys(row);
+          await pool.query(`update public.profiles set ${cols.map((c, i) => `${c} = $${i + 2}`).join(', ')} where id = $1`, [uid, ...Object.values(row)]);
+          return send(res, 200, { ok: true, filled: true });
+        } catch (e) {
+          return send(res, 200, { ok: true, filled: false, warning: `CV saved, but it could not be read automatically: ${(e as Error).message}` });
+        }
+      }
+
+      case 'POST /api/run': {
+        const open = await pool.query(`select 1 from public.runs where user_id = $1 and status in ('queued','running')`, [uid]);
+        if (open.rowCount) throw new HttpError(409, 'Already running');
+        const plan = await planFor(pool, uid);
+        if (await runsToday(pool, uid) >= plan.runs_per_day) throw new HttpError(429, `Your plan includes ${plan.runs_per_day === 1 ? "one run" : `${plan.runs_per_day} runs`} a day. New jobs come with tomorrow's run${plan.id === 'free' ? ', or upgrade for more' : ''}.`);
+        if (!(await rateLimit(pool, uid, 'run', 1, cfg.runNowCooldownMin * 60))) throw new HttpError(429, `Please wait ${cfg.runNowCooldownMin} minutes between runs.`);
+        await pool.query(`insert into public.runs (user_id, status, trigger) values ($1, 'queued', 'manual')`, [uid]);
+        d.worker?.kick();
+        return send(res, 200, { ok: true });
+      }
+      case 'GET /api/run': return send(res, 200, await runStatus(uid));
+
+      case 'POST /api/schedule': {
+        const { time, timezone } = await json();
+        const mm = String(time ?? '').match(/^(\d{1,2}):\d{2}$/);
+        if (!mm || Number(mm[1]) > 23) throw new HttpError(400, 'Time like 10:00');
+        let tz: string | null = null;
+        if (timezone) {
+          try { new Intl.DateTimeFormat('en-US', { timeZone: String(timezone) }); tz = String(timezone); } catch { throw new HttpError(400, 'Unknown time zone'); }
+        }
+        await pool.query('update public.user_settings set run_hour = $2, timezone = coalesce($3, timezone), paused = false where user_id = $1', [uid, Number(mm[1]), tz]);
+        return send(res, 200, { ok: true });
+      }
+      case 'DELETE /api/schedule':
+        await pool.query('update public.user_settings set paused = true where user_id = $1', [uid]);
+        return send(res, 200, { ok: true });
+
+      case 'POST /api/gmail-auth': {
+        const plan = await planFor(pool, uid);
+        if (!cfg.gmail.enabled) throw new HttpError(403, 'Gmail connection is not available yet.');
+        if (!plan.allow_gmail) throw new HttpError(403, 'Gmail drafts are part of the paid plans.');
+        const { profile } = await profileJson(uid);
+        return send(res, 200, { ok: true, redirect: await startGmailAuth(pool, cfg, uid, profile.email || undefined) });
+      }
+      case 'GET /api/gmail-auth-url': return send(res, 200, { url: null });
+      case 'DELETE /api/gmail':
+        await disconnectGmail(pool, cfg, uid, fetchImpl);
+        return send(res, 200, { ok: true });
+      case 'POST /api/anthropic-key':
+      case 'POST /api/google-client':
+        throw new HttpError(410, 'Not needed in the online version.');
+      case 'GET /api/schedule':
+        return send(res, 200, (await state(u)).schedule);
+
+      case 'GET /api/billing/plans': {
+        const plans = (await pool.query('select * from public.plans order by price_cents')).rows as PlanRow[];
+        return send(res, 200, plans.map((pl) => ({ ...planOut(pl), purchasable: pl.price_cents > 0 && !!priceForPlan(cfg, pl.id) })));
+      }
+      case 'POST /api/billing/checkout': {
+        const { planId } = await json();
+        const plan = (await pool.query('select * from public.plans where id = $1 and price_cents > 0', [planId])).rows[0];
+        const priceId = plan ? priceForPlan(cfg, plan.id) : null;
+        if (!plan || !priceId) throw new HttpError(400, 'This plan cannot be bought right now.');
+        if (preview) return send(res, 200, { kind: 'redirect', url: `/preview/checkout?plan=${encodeURIComponent(plan.id)}` });
+        if (!cfg.paddle.clientToken) throw new HttpError(503, 'Payments are not set up yet.');
+        const email = (await pool.query('select email from public.profiles where id = $1', [uid])).rows[0]?.email ?? u.email;
+        return send(res, 200, {
+          kind: 'paddle-js', environment: cfg.paddle.environment, clientToken: cfg.paddle.clientToken, priceId,
+          customer: { email }, customData: { user_id: uid }, successUrl: `${cfg.appUrl}/app?checkout=success`,
+        });
+      }
+      case 'POST /api/billing/portal': {
+        const sub = (await pool.query('select * from public.subscriptions where user_id = $1', [uid])).rows[0];
+        if (preview) {
+          if (sub?.provider !== 'paddle') throw new HttpError(400, 'You have no paid plan yet.');
+          return send(res, 200, { url: '/preview/portal' });
+        }
+        if (!sub?.provider_customer_id) throw new HttpError(400, 'You have no paid plan yet.');
+        return send(res, 200, { url: await portalUrl(cfg, sub.provider_customer_id, sub.provider_subscription_id, fetchImpl) });
+      }
+
+      case 'GET /api/account/export':
+        return send(res, 200, JSON.stringify(await exportAccount(uid), null, 2), 'application/json', {
+          'Content-Disposition': `attachment; filename="my-job-agent-data-${new Date().toISOString().slice(0, 10)}.json"`,
+        });
+      case 'DELETE /api/account': {
+        const { confirm } = await json();
+        if (confirm !== 'DELETE') throw new HttpError(400, 'Send {"confirm":"DELETE"} to delete your account.');
+        await deleteAccount(d, uid);
+        return send(res, 200, { ok: true }, 'application/json', { 'Set-Cookie': cookie('', 0) });
+      }
+    }
+    throw new HttpError(404, 'Not found');
+  }
+
+  // ---------------------------------------------------------------- preview-only pages (fake Paddle)
+  async function handlePreview(req: http.IncomingMessage, res: http.ServerResponse, url: URL, method: string) {
+    const u = await currentUser(req);
+    if (!u || u.via !== 'cookie') return send(res, 302, '', 'text/plain', { Location: '/login' });
+    const form = async () => {
+      const f = new URLSearchParams((await readBody(req, MAX_JSON)).toString('utf8'));
+      if (!safeEqual(f.get('csrf') ?? '', u.csrf)) throw new HttpError(403, 'Bad token, reload the page.');
+      return f;
+    };
+    if (method === 'GET' && url.pathname === '/preview/checkout') {
+      const plan = (await pool.query('select * from public.plans where id = $1 and price_cents > 0', [url.searchParams.get('plan')])).rows[0];
+      if (!plan) throw new HttpError(400, 'Unknown plan');
+      return send(res, 200, previewCheckoutPage(plan, u.email, u.csrf), 'text/html');
+    }
+    if (method === 'POST' && url.pathname === '/preview/checkout') {
+      const f = await form();
+      if (f.get('result') !== 'paid') return send(res, 302, '', 'text/plain', { Location: '/app?checkout=declined' });
+      const sub = await previewSub(u.id, { planId: f.get('plan') ?? 'basic' });
+      await sendPreviewEvent(u.id, 'subscription.created', sub);
+      await sendPreviewEvent(u.id, 'transaction.completed', { id: fakeId('txn'), customer_id: sub.customer_id, subscription_id: sub.id, status: 'completed' });
+      return send(res, 302, '', 'text/plain', { Location: '/app?checkout=success' });
+    }
+    if (method === 'GET' && url.pathname === '/preview/portal') {
+      const sub = (await pool.query('select * from public.subscriptions where user_id = $1', [u.id])).rows[0];
+      return send(res, 200, previewPortalPage(sub, u.csrf), 'text/html');
+    }
+    if (method === 'POST' && url.pathname === '/preview/portal') {
+      const f = await form();
+      const cur = (await pool.query('select * from public.subscriptions where user_id = $1', [u.id])).rows[0];
+      const a = f.get('action');
+      const map: Record<string, [string, Parameters<typeof previewSub>[1]]> = {
+        cancel_at_end: ['subscription.updated', { scheduled: 'cancel' }],
+        resume: ['subscription.updated', {}],
+        past_due: ['subscription.past_due', { status: 'past_due' }],
+        renew: ['subscription.updated', {}],
+        cancel_now: ['subscription.canceled', { status: 'canceled' }],
+        switch: ['subscription.updated', { planId: cur?.plan_id === 'pro' ? 'basic' : 'pro' }],
+      };
+      if (!map[a ?? '']) throw new HttpError(400, 'Unknown action');
+      const [type, o] = map[a!];
+      await sendPreviewEvent(u.id, type, await previewSub(u.id, o));
+      return send(res, 302, '', 'text/plain', { Location: '/preview/portal' });
+    }
+    throw new HttpError(404, 'Not found');
+  }
+
+  return (req, res) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'same-origin');
+    res.setHeader('X-Frame-Options', 'DENY');
+    if (secure) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+    handle(req, res).catch((e) => {
+      if (e instanceof HttpError) return send(res, e.status, { error: e.message, ...e.extra });
+      d.log?.(`HTTP ${req.method} ${logUrl(req.url)}: ${(e as Error).stack ?? e}`);
+      send(res, 500, { error: 'Something went wrong on our side. Please try again.' });
+    });
+  };
+}
+
+/** Deletes everything about a user: Gmail token (revoked), CV files, then the login (all rows cascade). */
+export async function deleteAccount(d: Pick<AppDeps, 'pool' | 'cfg' | 'storage' | 'authAdmin' | 'fetchImpl'>, uid: string) {
+  await disconnectGmail(d.pool, d.cfg, uid, d.fetchImpl ?? fetch);
+  await d.storage.removePrefix(`${uid}/`);
+  // Login emails were logged by address (before the account existed): remove those too.
+  const email = (await d.pool.query('select email from auth.users where id = $1', [uid])).rows[0]?.email;
+  if (email) await d.pool.query('delete from public.email_log where lower(to_email) = lower($1)', [email]);
+  await d.authAdmin.deleteUser(uid);
+}
+
+export function startHttp(d: AppDeps): Promise<http.Server> {
+  const server = http.createServer(createApp(d));
+  server.requestTimeout = 120_000;
+  return new Promise((resolve) => server.listen(d.cfg.port, d.cfg.host, () => resolve(server)));
+}

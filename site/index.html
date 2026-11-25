@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{brand} — AI job agent that searches ~2,700 job sites for you</title>
+<meta name="description" content="An AI agent that scans about 2,700 job sites every day, matches roles to your CV and tells you which ones are worth your time.">
+<link rel="stylesheet" href="style.css"><script src="brand.js"></script>
+<style>
+.hero{padding:40px 0 70px;display:grid;gap:40px;grid-template-columns:1.1fr .9fr;align-items:center}
+@media(max-width:860px){.hero{grid-template-columns:1fr}}
+.eyebrow{color:var(--c2);font-weight:700;font-size:.85rem;letter-spacing:.12em;text-transform:uppercase}
+.cta{display:flex;gap:12px;flex-wrap:wrap;margin:26px 0 10px}
+.term{background:#05060c;border:1px solid var(--line);border-radius:18px;box-shadow:0 0 60px rgba(124,92,255,.25);overflow:hidden}
+.term .bar{display:flex;gap:6px;padding:10px 14px;border-bottom:1px solid var(--line)}
+.term .bar b{width:10px;height:10px;border-radius:50%;background:#2c3157}
+.term .body{padding:16px;font-size:.85rem;min-height:250px}
+.term .ln{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--mut)}
+.term .ln em{font-style:normal;color:var(--c3)}.term .ln u{text-decoration:none;color:var(--c2)}
+.meter{height:6px;border-radius:9px;background:#1a1e3a;margin:14px 0 10px;overflow:hidden}
+.meter span{display:block;height:100%;width:0;background:var(--grad);box-shadow:0 0 12px var(--c2)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:6px}
+.stats div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center}
+.stats strong{display:block;font-size:1.5rem}.stats small{color:var(--mut)}
+.steps .num{width:40px;height:40px;border-radius:12px;background:var(--grad);color:#06070d;font-weight:800;display:grid;place-items:center;margin-bottom:12px}
+.job{display:flex;flex-direction:column;gap:8px}.job .top{display:flex;justify-content:space-between;gap:8px}
+.score{font-weight:800;color:var(--c3)}.job p{margin:0;color:var(--mut);font-size:.92rem}
+.price.pop{border-color:var(--c1);box-shadow:0 0 40px rgba(124,92,255,.3)}
+.price .amt{font-size:2.4rem;font-weight:800}.price ul{padding-left:18px;color:var(--mut)}
+.ph{font-size:.85rem;color:var(--warn)}
+details{border-bottom:1px solid var(--line);padding:14px 0}summary{cursor:pointer;font-weight:700}details p{color:var(--mut)}
+</style></head><body>
+<div class="wrap">
+<nav class="top"><a class="logo" href="index.html"><i></i><span data-brand>Scoutly</span></a>
+<div class="links"><a class="hide-m" href="#how">How it works</a><a class="hide-m" href="#features">Features</a><a class="hide-m" href="#pricing">Pricing</a><a class="btn" href="/app" style="padding:9px 16px">Try it free</a></div></nav>
+
+<header class="hero">
+<div>
+<div class="eyebrow">AI job agent</div>
+<h1>Stop scrolling job boards. <span class="grad">Let your agent do it.</span></h1>
+<p class="lead">Every day, <span data-brand>Scoutly</span> checks about <b>2,700 job sites</b> — company career pages, remote boards, government and tech boards — and tells you which jobs actually fit your CV.</p>
+<div class="cta"><a class="btn" href="/app">Upload your CV — it's free</a><a class="btn ghost" href="#how">See how it works</a></div>
+<small style="color:var(--mut)">No card needed for the Free plan. We can't promise you a job, only a much better search.</small>
+</div>
+<div class="term" role="img" aria-label="Animation: the agent scanning job sites">
+<div class="bar"><b></b><b></b><b></b></div>
+<div class="body mono">
+<div id="lines"></div>
+<div class="meter"><span id="meter"></span></div>
+<div class="stats"><div><strong>~2,700</strong><small>sites</small></div><div><strong id="cJobs">0</strong><small>jobs read</small></div><div><strong id="cFit" style="color:var(--c3)">0</strong><small>good fits</small></div></div>
+</div></div>
+</header>
+</div>
+
+<section id="how"><div class="wrap">
+<h2>Three steps. About two minutes.</h2><p class="lead">You answer a few friendly questions. The agent does the boring part, every day.</p>
+<div class="grid g3 steps" style="margin-top:28px">
+<div class="card"><div class="num">1</div><h3>Drop in your CV</h3><p>The AI reads it and builds your profile: roles, skills, languages. You can fix anything it got wrong.</p></div>
+<div class="card"><div class="num">2</div><h3>Chat about what you want</h3><p>Remote or onsite? Which countries? Any words to avoid? No settings screens, just a short chat.</p></div>
+<div class="card"><div class="num">3</div><h3>Get your daily shortlist</h3><p>Each morning: "Good fits" and "Maybe", with a plain-English reason for each. For jobs that take email applications, a ready email you open in Gmail with one click.</p></div>
+</div></div></section>
+
+<section id="features"><div class="wrap">
+<h2>Why it finds more than you would</h2>
+<div class="grid g3" style="margin-top:28px">
+<div class="card"><h3>~2,700 sites, one list</h3><p>Greenhouse, Lever and Ashby company boards, remote job boards, government and tech boards. All checked daily.</p></div>
+<div class="card"><h3>Matched to your CV</h3><p>AI reads each posting and compares it with your experience. It explains why it's a fit, or why it's only a maybe.</p></div>
+<div class="card"><h3>Ready emails, you stay in control</h3><p>For jobs that take applications by email, the agent writes the email. One click opens it in Gmail: you attach your CV, read it and press Send. Automatic Gmail drafts are coming later.</p></div>
+<div class="card"><h3>Application tracker</h3><p>See what you've applied to, what's new, and what to follow up on.</p></div>
+<div class="card"><h3>Filters that make sense</h3><p>Work mode, countries, job types, salary wish, and words to hide from titles.</p></div>
+<div class="card"><h3>Your data is yours</h3><p>Export or delete your account any time. We never sell your data.</p></div>
+</div>
+<figure class="photo"><img src="assets/laptop-lap.jpg" alt="Smiling person working on a laptop" loading="lazy" width="900" height="600"><figcaption>Fewer tabs. More good options. You decide what to apply to.</figcaption></figure>
+</div></section>
+
+<section id="jobs"><div class="wrap">
+<h2>What your shortlist looks like</h2><p class="lead">Sample cards (made-up examples, not real listings).</p>
+<div class="grid g3" style="margin-top:28px">
+<div class="card job"><div class="top"><span class="pill good">Good fit</span><span class="score">92%</span></div><h3>Senior Product Designer</h3><div class="mono" style="font-size:.85rem;color:var(--mut)">Acme Labs · Remote (US) · via Greenhouse</div><p>Your design-system work lines up with their main requirement.</p></div>
+<div class="card job"><div class="top"><span class="pill good">Good fit</span><span class="score">88%</span></div><h3>Customer Success Manager</h3><div class="mono" style="font-size:.85rem;color:var(--mut)">Northwind · Hybrid, Austin · via Lever</div><p>Matches your 4 years in SaaS support and your Spanish.</p></div>
+<div class="card job"><div class="top"><span class="pill maybe">Maybe</span><span class="score" style="color:var(--warn)">64%</span></div><h3>Operations Analyst</h3><div class="mono" style="font-size:.85rem;color:var(--mut)">City of Example · Onsite · via gov board</div><p>Skills fit, but it asks for a license you haven't mentioned. Worth a look.</p></div>
+</div></div></section>
+
+<section id="pricing"><div class="wrap">
+<h2>Simple pricing</h2><p class="ph">PLACEHOLDER PRICES, not final. Payments will be handled by Paddle (merchant of record).</p>
+<div class="grid g3" style="margin-top:20px">
+<div class="card price"><h3>Free</h3><div class="amt">$0</div><ul><li>Daily scan, top matches</li><li>Limited results per day</li><li>Application tracker</li></ul><a class="btn ghost" href="/app">Start free</a></div>
+<div class="card price pop"><h3>Basic</h3><div class="amt">$9<small style="font-size:1rem;color:var(--mut)">/mo</small></div><ul><li>All ~2,700 sites</li><li>Full Good fits + Maybe list</li><li>Ready-to-send emails in Gmail, one click</li></ul><a class="btn" href="/app">Choose Basic</a></div>
+<div class="card price"><h3>Pro</h3><div class="amt">$19<small style="font-size:1rem;color:var(--mut)">/mo</small></div><ul><li>Everything in Basic</li><li>Higher daily limits</li><li>Gmail drafts and auto-send (coming soon)</li></ul><a class="btn ghost" href="/app">Choose Pro</a></div>
+</div>
+<p style="color:var(--mut);font-size:.9rem">Prices in USD; taxes may be added at checkout. 14-day refund: see the <a href="refund.html">refund policy</a>.</p>
+</div></section>
+
+<section id="faq"><div class="wrap" style="max-width:780px">
+<h2>Questions</h2>
+<details><summary>Will it get me a job?</summary><p>No one can promise that. It saves you hours of searching and shows you more relevant openings. The rest is up to you and the market.</p></details>
+<details><summary>Does it send applications without asking?</summary><p>Only if you choose that. By default it just shows jobs; for email jobs it writes the email, and you open it in Gmail, check it and press Send yourself.</p></details>
+<details><summary>What happens to my CV?</summary><p>It is processed by an AI provider (Anthropic) to match jobs. We don't sell it. You can delete it any time. See the <a href="privacy.html">privacy policy</a>.</p></details>
+<details><summary>Which countries does it cover?</summary><p>We start with the USA and add more regions over time. Many sources are global and remote.</p></details>
+<details><summary>Can I cancel?</summary><p>Yes, any time, and there is a 14-day refund. See <a href="refund.html">refunds</a>.</p></details>
+</div></section>
+
+<footer><div class="wrap"><a class="logo" href="index.html" style="margin-bottom:12px"><i></i><span data-brand>Scoutly</span></a>
+<p><a href="terms.html">Terms</a><a href="privacy.html">Privacy</a><a href="refund.html">Refunds</a><a href="/app">Get started</a></p>
+<p>© <span data-seller>[SELLER NAME]</span> · <a data-mailto href="#">contact</a> · Job listings belong to their sites and employers.</p></div></footer>
+
+<script>
+(function(){
+var sites=['boards.greenhouse.io/…','jobs.lever.co/…','jobs.ashbyhq.com/…','remoteok.com','weworkremotely.com','usajobs.gov','news.ycombinator.com/jobs','apply.workable.com/…','jobs.smartrecruiters.com/…','remotive.com','builtin.com','wellfound.com'];
+var L=document.getElementById('lines'),m=document.getElementById('meter'),cj=document.getElementById('cJobs'),cf=document.getElementById('cFit');
+var reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function set(j,f,p){cj.textContent=j.toLocaleString();cf.textContent=f;m.style.width=p+'%'}
+if(reduce){L.innerHTML='<div class="ln"><em>done</em> scan complete</div>';set(18240,23,100);return}
+var i=0,jobs=0,fit=0;
+function tick(){
+ var s=sites[i%sites.length];i++;
+ var d=document.createElement('div');d.className='ln';d.innerHTML='<u>&gt;</u> scanning '+s+' <em>ok</em>';
+ L.appendChild(d);while(L.children.length>7)L.removeChild(L.firstChild);
+ jobs+=Math.floor(80+Math.random()*320);if(Math.random()<.35)fit++;
+ set(jobs,fit,Math.min(100,(i%40)*2.5+2.5));
+ if(i%40===0){jobs=0;fit=0}
+}
+setInterval(tick,550);tick();
+})();
+</script>
+</body></html>

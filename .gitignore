@@ -1,0 +1,20 @@
+node_modules/
+data/
+reports/
+secrets/
+profiles/*
+!profiles/example/
+
+# hosted server: local secrets and preview data never go to GitHub
+server/.env
+server/.preview-data/
+# the local app settings of this PC (personal)
+settings.json
+# screenshots that show the owner's real Gmail address and jobs
+research_notes/night/ui-shots/
+# local Claude Code settings of this PC
+.claude/settings.local.json
+
+# private notes and browser junk from helper agents stay on this PC
+research_notes/
+edge-prof*/

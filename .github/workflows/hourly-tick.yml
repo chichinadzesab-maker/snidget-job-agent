@@ -1,0 +1,52 @@
+# Hosted worker, $0 setup (research_notes/free-stack.md): one short worker pass every hour, then the job ends.
+# It queues today's scheduled runs, prepares them (free filters), sends/polls the AI batches, lists the results,
+# sends the daily emails, and once a day/week runs the clean-up and the backup. Every step is safe to repeat, so a
+# late, skipped or cancelled run only delays work. Secrets: repository Settings > Secrets and variables > Actions.
+name: hourly-tick
+on:
+  schedule:
+    - cron: '17 * * * *'        # minute 17 (GitHub is busy and late at minute 0)
+  workflow_dispatch: {}          # "Run now" in the app starts it at once (GITHUB_DISPATCH_TOKEN on the API host)
+concurrency:
+  group: worker-tick
+  cancel-in-progress: false      # never two ticks at the same time; a new one waits for the running one
+permissions:
+  contents: read
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15          # the program itself stops at 12 minutes (ONESHOT_LIMIT_MIN)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+      - run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+      - run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+        working-directory: server
+      - name: Worker pass
+        working-directory: server
+        run: node --disable-warning=ExperimentalWarning src/main.ts tick-once
+        env:
+          NODE_ENV: production
+          ONESHOT_LIMIT_MIN: '12'
+          APP_URL: ${{ secrets.APP_URL }}
+          SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_CA_CERT: ${{ secrets.DATABASE_CA_CERT }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_JWT_SECRET: ${{ secrets.SUPABASE_JWT_SECRET }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          MONTHLY_AI_BUDGET_USD: ${{ vars.MONTHLY_AI_BUDGET_USD }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          EMAIL_FROM: ${{ vars.EMAIL_FROM }}
+          MAIL_POSTAL_ADDRESS: ${{ vars.MAIL_POSTAL_ADDRESS }}
+          EMAIL_DAILY_CAP: ${{ vars.EMAIL_DAILY_CAP }}
+          DB_BUDGET_MB: ${{ vars.DB_BUDGET_MB }}
+          GMAIL_TOKEN_KEY: ${{ secrets.GMAIL_TOKEN_KEY }}

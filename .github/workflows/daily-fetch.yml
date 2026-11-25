@@ -1,0 +1,52 @@
+# Hosted worker, $0 setup (research_notes/free-stack.md): the daily shared download of all job sites (~2,700
+# company boards + job boards, ~1.5 min, peak ~0.6 GB RAM measured), then the daily clean-up that keeps the
+# database under the Supabase Free limit (old jobs, logs, DB_BUDGET_MB check). Safe to run twice: a second run
+# within FETCH_EVERY_HOURS (20 h) is skipped.
+name: daily-fetch
+on:
+  schedule:
+    - cron: '7 10 * * *'        # 10:07 UTC daily (FETCH_HOUR_UTC=10). Skipped by the program if a fetch ran < 20 h ago
+  workflow_dispatch: {}          # manual start from the Actions tab
+concurrency:
+  group: worker-fetch
+  cancel-in-progress: false      # a second fetch waits; it is then skipped (fetched < 20 h ago)
+permissions:
+  contents: read
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45          # the program itself stops at 40 minutes (ONESHOT_LIMIT_MIN)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+      - run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+      - run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+        working-directory: server
+      - name: Shared job fetch (all job sites) + daily clean-up
+        working-directory: server
+        run: node --disable-warning=ExperimentalWarning src/main.ts fetch-once
+        env:
+          NODE_ENV: production
+          ONESHOT_LIMIT_MIN: '40'
+          APP_URL: ${{ secrets.APP_URL }}
+          SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_CA_CERT: ${{ secrets.DATABASE_CA_CERT }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_JWT_SECRET: ${{ secrets.SUPABASE_JWT_SECRET }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          MONTHLY_AI_BUDGET_USD: ${{ vars.MONTHLY_AI_BUDGET_USD }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          EMAIL_FROM: ${{ vars.EMAIL_FROM }}
+          MAIL_POSTAL_ADDRESS: ${{ vars.MAIL_POSTAL_ADDRESS }}
+          EMAIL_DAILY_CAP: ${{ vars.EMAIL_DAILY_CAP }}
+          DB_BUDGET_MB: ${{ vars.DB_BUDGET_MB }}
+          GMAIL_TOKEN_KEY: ${{ secrets.GMAIL_TOKEN_KEY }}

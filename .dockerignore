@@ -1,0 +1,13 @@
+# Keeps private data out of the hosted server image (server/Dockerfile). Never remove these lines.
+data/
+secrets/
+profiles/
+reports/
+settings.json
+research_notes/
+node_modules/
+server/node_modules/
+server/.preview-data/
+server/.env
+**/.env
+.git/

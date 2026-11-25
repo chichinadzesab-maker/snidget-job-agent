@@ -1,0 +1,67 @@
+# Render Blueprint (render.com > New > Blueprint > pick this repository). Free web service for the API + app pages.
+# Free plan: 512 MB RAM (the API uses ~100 MB, measured), sleeps after 15 minutes without visitors and needs about
+# a minute to wake up. Because it sleeps, it runs NO background work (WORKER_MODE=external): the daily fetch and
+# the hourly worker pass run as GitHub Actions (.github/workflows/). Paddle retries webhooks, so a sleeping
+# server still gets every payment event (each event is applied once, by its id).
+# Paid fallback with no sleep: Fly.io 1 GB or Railway Hobby running `src/main.ts all` without WORKER_MODE.
+services:
+  - type: web
+    name: scoutly-api
+    runtime: node
+    plan: free
+    region: virginia            # next to Supabase us-east-1
+    buildCommand: npm ci --omit=dev --ignore-scripts && cd server && npm ci --omit=dev --ignore-scripts
+    startCommand: cd server && node --max-old-space-size=384 --disable-warning=ExperimentalWarning src/main.ts all
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      - key: WORKER_MODE
+        value: external
+      - key: AI_PROVIDER
+        value: anthropic
+      - key: AI_MODEL
+        value: claude-haiku-5-5
+      - key: PADDLE_ENV
+        value: sandbox            # "production" when you go live (keys must match)
+      - key: GMAIL_ENABLED
+        value: "false"
+      - key: APP_URL              # https://<name>.onrender.com or your own app domain
+        sync: false
+      - key: SESSION_SECRET       # the SAME value as the GitHub Actions secret (signs unsubscribe links in emails)
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SUPABASE_JWT_SECRET
+        sync: false
+      - key: ANTHROPIC_API_KEY    # the API reads CVs with it (upload); matching runs in GitHub Actions
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: MAIL_POSTAL_ADDRESS
+        sync: false
+      - key: PADDLE_API_KEY
+        sync: false
+      - key: PADDLE_CLIENT_TOKEN
+        sync: false
+      - key: PADDLE_WEBHOOK_SECRET
+        sync: false
+      - key: PADDLE_PRICE_IDS_BASIC
+        sync: false
+      - key: PADDLE_PRICE_IDS_PRO
+        sync: false
+      - key: GITHUB_REPO          # owner/name: "Run now" starts the hourly-tick workflow at once (optional)
+        sync: false
+      - key: GITHUB_DISPATCH_TOKEN  # fine-grained token, this repo only, "Actions: read and write" (optional)
+        sync: false
