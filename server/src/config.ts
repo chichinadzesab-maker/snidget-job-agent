@@ -134,7 +134,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, mode: Mode = 'p
       provider: (env.AI_PROVIDER as Config['ai']['provider']) || 'anthropic',
       apiKey: env.ANTHROPIC_API_KEY ?? '',
       geminiApiKey: env.GEMINI_API_KEY ?? '',
-      model: env.AI_MODEL || (env.AI_PROVIDER === 'gemini' ? 'gemini-2.5-flash' : 'claude-haiku-5-5'),
+      model: env.AI_MODEL || (env.AI_PROVIDER === 'gemini' ? 'gemini-3.5-flash-lite' : 'claude-haiku-5-5'),
       // Batches exist only for Anthropic; Gemini uses normal calls.
       batch: env.AI_PROVIDER === 'gemini' ? false : bool(env.AI_USE_BATCH, true),
       chunkSize: int(env.AI_CHUNK_SIZE, 15),
