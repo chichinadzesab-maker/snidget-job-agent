@@ -79,7 +79,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 // Supabase answers in technical English; show something friendly instead.
 function friendly(m) {
   const s = String(m || '');
-  if (/rate limit|only request this after|too many/i.test(s)) return 'I just sent you a link. Please wait a minute before asking for another one, and check your spam folder.';
+  if (/rate limit|only request this after/i.test(s)) return 'I just sent you a link. Please wait a minute before asking for another one, and check your spam folder.';
   if (/invalid.*email|email.*invalid/i.test(s)) return "That email doesn't look right. Check for typos.";
   if (/signups? not allowed|not authorized/i.test(s)) return "This email can't sign in yet. Please try another address.";
   if (/fetch|network|load failed/i.test(s)) return "I can't reach the server. Check your connection and try again.";

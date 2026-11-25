@@ -5,7 +5,7 @@ window.BRAND = {
   seller: 'Saba Tchitchinadze',
   email: '[CONTACT EMAIL]',
   address: '[SELLER ADDRESS]',
-  domain: '' // set when the domain is bought
+  domain: 'snidget.online'
 };
 (function () {
   function run() {

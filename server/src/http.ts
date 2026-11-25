@@ -408,14 +408,21 @@ export function createApp(d: AppDeps): http.RequestListener {
           const t = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
           if (t.x < Date.now()) throw new HttpError(400, 'This link has expired. Ask for a new one.');
           const json_ = url.searchParams.get('format') === 'json' && preview;
+          const tokenHash = crypto.createHash('sha256').update(payload).digest('hex');
           if (!json_) {
             // Single use (email scanners may open links too, but a used link only fails for the second opener).
             await pool.query('delete from public.login_tokens_used where expires_at < now()');
             const used = await pool.query(`insert into public.login_tokens_used (token_hash, expires_at) values ($1, to_timestamp($2 / 1000.0))
-                                           on conflict do nothing`, [crypto.createHash('sha256').update(payload).digest('hex'), t.x]);
+                                           on conflict do nothing`, [tokenHash, t.x]);
             if (!used.rowCount) return send(res, 302, '', 'text/plain', { Location: '/login?used=1' });
           }
-          const uid = await d.authAdmin.ensureUser(t.e);
+          let uid: string;
+          try { uid = await d.authAdmin.ensureUser(t.e); }
+          catch (e) {
+            // Supabase hiccup: give the link back, so the person can click it again instead of needing a new email.
+            if (!json_) await pool.query('delete from public.login_tokens_used where token_hash = $1', [tokenHash]);
+            throw e;
+          }
           if (url.searchParams.get('format') === 'json' && preview) {
             const now = Math.floor(Date.now() / 1000);
             return send(res, 200, { accessToken: signHs256({ sub: uid, email: t.e, aud: 'authenticated', role: 'authenticated', iat: now, exp: now + 3600 }, cfg.jwt.secret) });

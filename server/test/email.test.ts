@@ -6,6 +6,7 @@ import { signHs256 } from '../src/jwt.ts';
 import { upsertJobs } from '../src/repo.ts';
 import { writeSummary, type WorkerDeps } from '../src/worker.ts';
 import { profileFromRow } from '../src/mappers.ts';
+import { localAuthAdmin } from '../src/storage.ts';
 import { fakeJobs, newUser, startApi, startLocalPg, testConfig, TEST_JWT_SECRET, type LocalPg } from './helpers.ts';
 
 let pg: LocalPg;
@@ -176,4 +177,20 @@ test('daily digest: top fits only, once a day, unsubscribe link + CAN-SPAM foote
   } finally { await api.close(); }
   await pg.pool.query('update public.daily_summaries set emailed_at = null where user_id = $1', [uid]);
   assert.equal(await maybeSendDigest({ pool: pg.pool, cfg, mailer }, uid, s.day, s.rows), 'off', 'unsubscribed users get nothing');
+});
+
+test('sign-in link is not used up when creating the login fails (it can be clicked again)', async () => {
+  const cfg = testConfig({ mode: 'preview' });
+  let fail = true;
+  const real = localAuthAdmin(pg.pool);
+  const authAdmin = { ...real, async ensureUser(e: string) { if (fail) throw new Error('supabase down'); return real.ensureUser(e); } };
+  const api = await startApi(pg, cfg, { mailer: outboxMailer(), authAdmin });
+  try {
+    const r = await api.call('POST', '/api/auth/magic-link', { body: { email: 'retry@example.com' } });
+    assert.equal((await api.call('GET', r.json.previewLink)).status, 500);
+    fail = false;
+    const again = await api.call('GET', r.json.previewLink);
+    assert.equal(again.status, 302);
+    assert.equal(again.headers.get('location'), '/app', 'second click works, link was not burned');
+  } finally { await api.close(); }
 });
