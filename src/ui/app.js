@@ -414,7 +414,15 @@ $('#country-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') 
 $('#country-input').addEventListener('change', (e) => { if (matchCountry(e.target.value)) addCountry(e.target.value); });
 $('[data-k="location.country"]').addEventListener('input', renderCountries);
 
+// Unsaved edits win over background refreshes: when a run finishes, the app reloads its state and would otherwise
+// refill these forms under the user's fingers. A form becomes "dirty" on typing and clean again after Save.
+const DIRTY = new Set();
+for (const id of ['#profile-form', '#settings-form']) {
+  const mark = (e) => { if (e.target?.type !== 'file') DIRTY.add(id); };
+  $(id).addEventListener('input', mark); $(id).addEventListener('change', mark);
+}
 function fillProfile() {
+  if (DIRTY.has('#profile-form')) return;
   const p = S.profile, f = $('#profile-form');
   const prefs = p.preferences || {};
   const modes = prefs.workModes?.length ? prefs.workModes : prefs.remoteOnly === false ? ['remote', 'hybrid', 'onsite'] : ['remote'];
@@ -446,7 +454,7 @@ $('#profile-form').onsubmit = async (e) => {
   e.preventDefault();
   const p = readProfileForm();
   if (!p.preferences.workModes.length) return toast('Pick at least one way of working: remote, hybrid or office.');
-  try { await api('/api/profile', { json: withZone(p) }); toast('Saved. Your next run uses this.'); refresh(); } catch (err) { toast(err.message); }
+  try { await api('/api/profile', { json: withZone(p) }); DIRTY.delete('#profile-form'); toast('Saved. Your next run uses this.'); refresh(); } catch (err) { toast(err.message); }
 };
 $('#redo-onb').onclick = () => startOnboarding(true);
 $('#cv-file').onchange = async (e) => {
@@ -456,7 +464,7 @@ $('#cv-file').onchange = async (e) => {
   try {
     const r = await uploadCv(file);
     toast(r.filled ? 'Done. I filled in your profile from the CV. Have a look and fix anything I got wrong.' : r.warning, 6000);
-    await refresh();
+    DIRTY.delete('#profile-form'); await refresh();
   } catch (err) { toast(err.message, 6000); }
   finally { $('#cv-busy').hidden = true; $('#cv-btn').classList.remove('disabled'); e.target.value = ''; }
 };
@@ -468,6 +476,7 @@ async function uploadCv(file) {
 
 // ---------- settings form
 function fillSettings() {
+  if (DIRTY.has('#settings-form')) return;
   const s = S.settings, f = $('#settings-form');
   $$('[data-s]', f).forEach((el) => (el.value = get(s, el.dataset.s) ?? ''));
   $$('[data-sb]', f).forEach((el) => (el.checked = !!get(s, el.dataset.sb)));
@@ -502,6 +511,7 @@ $('#settings-form').onsubmit = async (e) => {
   if (s.applyMode === 'send' && S.settings.applyMode !== 'send' && !confirm('Applications will be SENT to employers automatically from your Gmail. Continue?')) return;
   try {
     const r = await api('/api/settings', { json: s });
+    DIRTY.delete('#settings-form');
     toast((r.reopened ? `Saved. I'll take a second look at ${r.reopened} jobs I skipped before, in bold mode.` : 'Settings saved.') + (r.clamped?.length ? ` I lowered ${nice(r.clamped.map((k) => LIMIT_NAMES[k] || 'a limit'))} to fit your plan.` : ''), 6000);
     refresh();
   } catch (err) { toast(err.message); }

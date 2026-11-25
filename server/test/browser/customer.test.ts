@@ -180,6 +180,9 @@ describe('customer journey', { timeout: 15 * 60_000 }, () => {
     const goal = await page.waitForSelector('input[data-s="dailyGoal"]', { visible: true });
     await goal!.evaluate((e) => (e as HTMLInputElement).select());
     await goal!.type('42');
+    // A background refresh (e.g. a run finishing) must not wipe an unsaved edit.
+    await page.evaluate(() => (window as any).refresh());
+    assert.equal(await page.$eval('input[data-s="dailyGoal"]', (e) => (e as HTMLInputElement).value), '42', 'unsaved edit survived a refresh');
     await click(page, '#settings-form button[type=submit]');
     await toastIs(page, /Settings saved/);
     await page.reload({ waitUntil: 'networkidle0' });
