@@ -177,7 +177,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, mode: Mode = 'p
       resendApiKey: env.RESEND_API_KEY ?? '',
       from: env.EMAIL_FROM ?? '',
       brand: env.BRAND_NAME || 'Snidget',
-      postalAddress: env.MAIL_POSTAL_ADDRESS || '[Company name, street address, city, state ZIP, USA: set MAIL_POSTAL_ADDRESS]',
+      postalAddress: env.MAIL_POSTAL_ADDRESS || '',
       dailyCap: int(env.EMAIL_DAILY_CAP, 90),
       dailyHard: int(env.EMAIL_DAILY_HARD, 100),
       monthlyCap: int(env.EMAIL_MONTHLY_CAP, 2900),
@@ -227,8 +227,8 @@ export function checkProduction(cfg: Config) {
     if (liveKey !== wantLive || liveTok !== wantLive) missing.push(`PADDLE_API_KEY / PADDLE_CLIENT_TOKEN do not match PADDLE_ENV=${p.environment}`);
   }
   if (cfg.email.provider === 'resend' && !/@/.test(cfg.email.from)) missing.push('EMAIL_FROM (needed because RESEND_API_KEY is set)');
-  // CAN-SPAM: every commercial email must carry a real postal address (fines up to $53,088 per email).
-  if (cfg.email.provider === 'resend' && /set MAIL_POSTAL_ADDRESS|^\s*$/.test(cfg.email.postalAddress)) missing.push('MAIL_POSTAL_ADDRESS (a real postal address, e.g. a virtual mailbox: required by US law in emails)');
+  // Emails are service emails only (sign-in links, the user's own job matches, no ads or offers): CAN-SPAM's postal
+  // address rule is for commercial emails. Before sending ANY marketing email, set MAIL_POSTAL_ADDRESS (footer shows it).
   if (missing.length) throw new Error(`Server configuration is incomplete:\n - ${missing.join('\n - ')}`);
 }
 

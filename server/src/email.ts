@@ -75,14 +75,17 @@ function layout(brand: string, inner: string, footer: string) {
 }
 
 export interface EmailBrand { brand: string; postalAddress: string; appUrl: string }
+/** Footer: brand, plus the postal address once one is set (MAIL_POSTAL_ADDRESS). Our emails are service emails
+ *  (sign-in links, the user's own job matches, no ads), so the address is added when available, never a placeholder. */
+const footerLine = (b: EmailBrand) => (b.postalAddress.trim() ? `${b.brand} · ${b.postalAddress.trim()}` : b.brand);
 
 export function loginEmail(b: EmailBrand, to: string, link: string): EmailMessage {
   const html = layout(b.brand, `<h2 style="margin:0 0 10px;font-size:20px">Your sign-in link</h2>
 <p style="margin:0 0 18px;line-height:1.5">Press the button to sign in to ${esc(b.brand)}. The link works once and expires in 15 minutes.</p>
 <p><a href="${esc(link)}" style="display:inline-block;background:#6d5cff;color:#fff;text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:700">Sign in</a></p>
 <p style="font-size:13px;color:#77778a;line-height:1.5">If you did not ask for this, ignore this email. Nobody can sign in without the link.</p>`,
-    `${esc(b.brand)} · ${esc(b.postalAddress)}`);
-  const text = `Your ${b.brand} sign-in link (works once, expires in 15 minutes):\n${link}\n\nIf you did not ask for this, ignore this email.\n\n${b.brand} · ${b.postalAddress}`;
+    `${esc(footerLine(b))}`);
+  const text = `Your ${b.brand} sign-in link (works once, expires in 15 minutes):\n${link}\n\nIf you did not ask for this, ignore this email.\n\n${footerLine(b)}`;
   return { to, subject: `Your ${b.brand} sign-in link`, html, text };
 }
 
@@ -102,10 +105,10 @@ ${j.reasons ? `<div style="font-size:14px;line-height:1.45;margin-top:4px">${esc
 <table style="width:100%;border-collapse:collapse;font-size:15px">${rows}</table>
 <p style="margin:20px 0 0"><a href="${esc(b.appUrl)}/app#jobs" style="display:inline-block;background:#6d5cff;color:#fff;text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:700">See all my jobs</a></p>`,
     `You get this because the daily email is on in your ${esc(b.brand)} settings.
-<a href="${esc(unsubUrl)}" style="color:#77778a">Unsubscribe from daily emails</a> (one click, you keep your account).<br>${esc(b.brand)} · ${esc(b.postalAddress)}`);
+<a href="${esc(unsubUrl)}" style="color:#77778a">Unsubscribe from daily emails</a> (one click, you keep your account).<br>${esc(footerLine(b))}`);
   const text = `${firstName ? `Hi ${firstName},` : 'Hi,'}\n\n${subject}${maybes ? ` (+${maybes} maybe)` : ''}.\n\n` +
     top.map((j) => `${j.score}  ${j.title} — ${j.company}\n    ${j.reasons}\n    ${j.url}`).join('\n\n') +
-    `\n\nSee all your jobs: ${b.appUrl}/app#jobs\n\nUnsubscribe from daily emails: ${unsubUrl}\n${b.brand} · ${b.postalAddress}`;
+    `\n\nSee all your jobs: ${b.appUrl}/app#jobs\n\nUnsubscribe from daily emails: ${unsubUrl}\n${footerLine(b)}`;
   return {
     to, subject, html, text,
     // RFC 8058 one-click unsubscribe (Gmail / Yahoo bulk sender rules).
