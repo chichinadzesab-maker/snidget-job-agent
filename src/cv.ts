@@ -61,3 +61,11 @@ export function applyCv(profile: any, cv: CvFields, isNew: boolean): any {
     searchTerms: isNew ? cv.searchTerms : merge(profile.searchTerms, cv.searchTerms).slice(0, 24),
   };
 }
+
+/** Message for the user when reading the CV failed. Technical details go to the log, never to the screen. */
+export function cvFailureMessage(e: unknown): string {
+  const msg = e instanceof Error ? e.message : String(e);
+  console.error(`[cv] could not read CV: ${msg}`);
+  if (/^Could not read text from this PDF/.test(msg)) return msg;
+  return "CV saved, but I couldn't read it right now (the AI is busy). Try again in a minute, or fill in your details by hand.";
+}

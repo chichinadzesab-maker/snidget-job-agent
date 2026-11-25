@@ -88,7 +88,7 @@ function renderHome() {
   $('#hello-sub').textContent = !S.lastRun
     ? "I search about 2,700 job sites, read every posting, and keep only the ones that fit you. Press the button and I'll go hunting."
     : T.fits ? `You have ${T.fits} good fit${T.fits === 1 ? '' : 's'} and ${T.maybes} maybe${T.maybes === 1 ? '' : 's'} waiting. Want me to look for more?`
-    : "No great fits yet. The market moves every day, so let's try again, or widen your search in My profile.";
+    : noMatchExplain()?.p || "No great fits yet. The market moves every day, so let's try again, or widen your search in My profile.";
   $('#hello-kicker').textContent = S.schedule.on ? `Daily run on · next ${S.schedule.nextRun || 'soon'}` : 'Your job agent';
   const steps = [
     { done: S.cv, t: 'Upload your CV', d: 'I fill in your profile from it.', tab: 'profile', b: 'Upload CV' },
@@ -209,6 +209,19 @@ const EMPTY = {
   applied: ['Nothing tracked yet', 'Press "I applied" on any job and it moves here, so you can follow each stage.'],
   hidden: ['Nothing hidden', "Jobs you hide land here. You can bring them back any time."],
 };
+// Friendly reason when the last run found no job to read (never a silent empty page).
+function noMatchExplain() {
+  const st = S?.lastRun?.stats;
+  if (!st || st.candidates || !st.pending || (S?.totals?.evaluated || 0) > 0) return null;
+  const w = st.why || {}, n = Number(st.pending).toLocaleString();
+  const roles = (S.profile?.targetRoles || []).slice(0, 2).map((r) => '"' + r + '"').join(' and ');
+  const modes = S.profile?.preferences?.workModes || [];
+  const place = [modes.includes('remote') ? 'remote' : '', S.profile?.location?.country || ''].filter(Boolean).join(' or ') || 'your places';
+  const p = w.title > 0
+    ? 'I checked ' + n + ' jobs. ' + Number(w.title).toLocaleString() + ' were open to you (' + place + '), but none had a title like ' + (roles || 'your roles') + '. Try adding job titles that employers really use, for example "Data Scientist" or "ML Engineer", or allow more countries.'
+    : 'I checked ' + n + ' jobs, but almost none can be done from ' + place + '. Try allowing more countries or other ways of working (hybrid, on-site), and add a few more job titles.';
+  return { h: 'No jobs matched your search yet', p };
+}
 function renderJobs() {
   // Good fit = AI said "apply" AND the score reaches the user's own minimum (Strict/Balanced/Wide).
   // Bold mode lets the AI say "apply" from 40, so lower ones go to Maybe. (The servers already do this; kept here too.)
@@ -230,9 +243,12 @@ function renderJobs() {
   const T = S?.totals || {};
   $('#coverage').textContent = T.jobsInDb ? `So far I've seen ${Number(T.jobsInDb).toLocaleString()} jobs, read ${Number(T.evaluated || 0).toLocaleString()} with AI, and kept ${T.fits || 0} good fit${T.fits === 1 ? "" : "s"} for you.` : '';
   const [h, p, cta] = EMPTY[FILTER];
+  const why = FILTER === 'fits' && !items.length ? noMatchExplain() : null;
   $('#job-list').innerHTML = items.length ? items.map(jobCard).join('')
+    : why ? `<div class="card empty"><h3>${esc(why.h)}</h3><p>${esc(why.p)}</p><button class="btn" data-empty-edit>Edit my search</button></div>`
     : `<div class="card empty">${FILTER === 'fits' ? '<div class="art" role="img" aria-label="A calm desk by a window"></div>' : ''}<h3>${h}</h3><p>${p}</p>${cta && !S?.lastRun ? '<button class="btn" data-empty-run>Find jobs now</button>' : ''}</div>`;
   $$('[data-empty-run]').forEach((b) => (b.onclick = startRun));
+  $$('[data-empty-edit]').forEach((b) => (b.onclick = () => showTab('profile')));
   $$('#job-list [data-open]').forEach((a) => a.addEventListener('click', () => { markSeen(a.dataset.open); a.closest('.job')?.classList.add('seen'); }));
   $$('#job-list [data-mark]').forEach((b) => (b.onclick = async () => {
     try {

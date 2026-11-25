@@ -1,6 +1,7 @@
 import type { Eligibility, Job, Profile, Settings } from '../types.ts';
 import { hasWord } from '../text.ts';
 import { ruleEligibility } from './eligibility.ts';
+import { titleExpandedScore, titleKeywords } from './keywords.ts';
 
 export interface Candidate { job: Job; score: number; ruleElig: Eligibility }
 export interface Rejected { job: Job; ruleElig: Eligibility; reason: string }
@@ -52,6 +53,8 @@ function keywordScore(job: Job, profile: Profile, elig: Eligibility): number {
 
   let score = 0;
   for (const role of profile.targetRoles) if (hasWord(title, role)) score += 6;
+  // Typed roles can be long sentences: also match their keywords and close titles (see keywords.ts).
+  score += titleExpandedScore(title, titleKeywords(profile), hasWord);
   let bodyHits = 0;
   for (const term of new Set([...profile.searchTerms, ...profile.skills])) {
     if (hasWord(title, term)) score += 4;

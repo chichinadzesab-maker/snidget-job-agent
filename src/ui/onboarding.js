@@ -143,10 +143,16 @@ async function cvUpload(file) {
     await say(e.message, 'Want to try another file?');
     return cvStep();
   }
-  clearInterval(tick); clearCtl();
+  clearInterval(tick);
+  return cvResult(r, file.name);
+}
+
+// Shows what the CV reading gave. If the AI was busy, offers "Try again" (reads the saved CV again, no new upload).
+async function cvResult(r, fileName) {
+  clearCtl();
   await refresh();
   ONB.P = structuredClone(S.profile); ONB.P.preferences ??= {}; ONB.P.location ??= { country: '', city: '', utcOffset: 0 };
-  answer('cv', file.name);
+  answer('cv', fileName);
   const p = ONB.P, skills = p.skills || [], roles = (p.experience || []).length;
   if (r.filled && p.name) {
     const n = p.name.trim().split(/\s+/)[0];
@@ -155,6 +161,20 @@ async function cvUpload(file) {
     if (roles) out.push(`${roles} role${roles === 1 ? '' : 's'} on there${p.education ? ', and your education too' : ''}.`);
     out.push('Looks alright. I think I can get you this job.', "Okay, nobody can promise that. But I can find you a lot of good shots. A few quick questions first.");
     await say(...out);
+  } else if (r.retry) {
+    await say(r.warning || "I saved your CV but couldn't read it right now. Try again in a minute, or fill in your details by hand.");
+    const c = ctl();
+    const b = buttons(c, { ok: 'Try again', skip: "Fill in by hand, let's set up the search" });
+    b.ok.onclick = async () => {
+      clearCtl(); me('Try again');
+      const c2 = ctl();
+      c2.innerHTML = '<div class="scan"><div class="doc"></div><div><b>Reading your CV…</b></div></div>';
+      let r2;
+      try { r2 = await api('/api/cv/retry', { json: {} }); } catch (e) { r2 = { ok: true, filled: false, retry: true, warning: e.message }; }
+      return cvResult(r2, fileName);
+    };
+    b.skip.onclick = async () => { clearCtl(); me('Fill in by hand'); await say("No stress. You can fill in your details in My profile later. Let's set up the search."); progress(1); questions(); };
+    return;
   } else {
     await say(r.warning || "I saved your CV but couldn't read it properly.", "No stress. You can fill in your details in My profile later. Let's set up the search.");
   }
@@ -394,8 +414,11 @@ async function pollHunt() {
     const f = st.fits, m = st.maybes; // this run only (totals include older runs)
     $('#h-title').textContent = f ? `I found ${f} good fit${f === 1 ? '' : 's'}${m ? ` and ${m} maybe${m === 1 ? '' : 's'}` : ''}.` : m ? `No perfect fits yet, but ${m} maybe${m === 1 ? '' : 's'} worth a look.` : 'Nothing that fits yet. That happens. I check again on every run.';
     $('#h-tip').textContent = f || m ? 'Have a look. Mark the ones you apply to and I keep track.' : 'Tip: add more job titles or countries in My profile to widen the search.';
-    $('#h-done').innerHTML = '<button class="btn big" id="h-go">Show me the jobs</button>';
+    const nm = !f && !m && typeof noMatchExplain === 'function' ? noMatchExplain() : null;
+    if (nm) $('#h-tip').textContent = nm.p;
+    $('#h-done').innerHTML = (nm ? '<button class="btn big" id="h-edit">Edit my search</button> ' : '') + `<button class="btn ${nm ? 'ghost ' : ''}big" id="h-go">Show me the jobs</button>`;
     $('#h-go').onclick = () => finishOnboarding('jobs');
+    if (nm) $('#h-edit').onclick = () => finishOnboarding('profile');
   } else {
     $('#h-title').textContent = ONB.startErr ? "I couldn't start the hunt." : 'That hunt hit a problem.';
     $('#h-tip').textContent = ONB.startErr ? ONB.startErr + ' Your setup is saved.' : 'The log below says what happened. Your setup is saved, so you can just try again.';

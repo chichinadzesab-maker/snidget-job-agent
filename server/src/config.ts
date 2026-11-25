@@ -28,6 +28,8 @@ export interface Config {
     priceInPerMTok: number; // USD per million input tokens (Claude Haiku 5.5: $0.10)
     priceOutPerMTok: number; // USD per million output tokens (Claude Haiku 5.5: $0.50); Message Batches cost half
   };
+  /** "Continue with Google" on the login page: only after the Google provider is enabled in Supabase Auth. */
+  googleLogin: boolean;
   gmail: {
     enabled: boolean; // "Connect Gmail" button works (needs Google client)
     sendEnabled: boolean; // worker may create drafts / send (feature flag)
@@ -143,6 +145,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, mode: Mode = 'p
       priceInPerMTok: num(env.AI_PRICE_IN_PER_MTOK, 0.10),
       priceOutPerMTok: num(env.AI_PRICE_OUT_PER_MTOK, 0.50),
     },
+    googleLogin: bool(env.GOOGLE_LOGIN, false),
     gmail: {
       enabled: bool(env.GMAIL_ENABLED, false),
       sendEnabled: bool(env.GMAIL_SEND_ENABLED, false),

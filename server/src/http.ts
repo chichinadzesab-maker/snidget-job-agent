@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { applyCv, readCv } from '../../src/cv.ts';
+import { applyCv, cvFailureMessage, readCv } from '../../src/cv.ts';
 import type { LLM } from '../../src/llm/index.ts';
 import { ALL_SOURCES } from '../../src/sources/index.ts';
 import type { Config } from './config.ts';
@@ -359,7 +359,7 @@ export function createApp(d: AppDeps): http.RequestListener {
       switch (`${method} ${p}`) {
         case 'GET /api/auth/config':
           return send(res, 200, preview ? { mode: 'preview', magicLink: 'server', googleLogin: false }
-            : { mode: 'supabase', magicLink: serverLogin ? 'server' : 'supabase', supabaseUrl: cfg.supabase.url, supabaseAnonKey: cfg.supabase.anonKey, googleLogin: true });
+            : { mode: 'supabase', magicLink: serverLogin ? 'server' : 'supabase', supabaseUrl: cfg.supabase.url, supabaseAnonKey: cfg.supabase.anonKey, googleLogin: cfg.googleLogin });
         case 'POST /api/auth/magic-link': {
           if (!serverLogin) throw new HttpError(400, 'Use Supabase login in the browser (signInWithOtp), then POST /api/auth/session.');
           const { email } = await json();
@@ -469,17 +469,28 @@ export function createApp(d: AppDeps): http.RequestListener {
         return send(res, 200, { ok: true, reopened, clamped });
       }
 
-      case 'POST /api/cv': {
-        const data = await readBody(req, MAX_CV);
-        if (data.subarray(0, 4).toString() !== '%PDF') throw new HttpError(400, 'Please choose a PDF file.');
-        if (!(await rateLimit(pool, uid, 'cv', cfg.cvParsesPerDay, 86400))) throw new HttpError(429, `You can upload ${cfg.cvParsesPerDay} CVs per day. Please try again tomorrow.`);
+      case 'POST /api/cv':
+      case 'POST /api/cv/retry': {
+        const retry = p === '/api/cv/retry';
         const objectPath = `${uid}/cv.pdf`;
-        await d.storage.put(objectPath, data, 'application/pdf');
-        await tx(pool, async (c) => {
-          await c.query('update public.cv_files set is_active = false where user_id = $1 and storage_path <> $2', [uid, objectPath]);
-          await c.query(`insert into public.cv_files (user_id, storage_path, file_name, size_bytes, is_active) values ($1,$2,'cv.pdf',$3,true)
-                         on conflict (storage_path) do update set size_bytes = excluded.size_bytes, is_active = true, created_at = now()`, [uid, objectPath, data.length]);
-        });
+        let data: Buffer;
+        if (retry) {
+          // Read the CV again from the saved file, no new upload.
+          const saved = await d.storage.get(objectPath);
+          if (!saved) throw new HttpError(404, 'I could not find your saved CV. Please upload it again.');
+          data = saved;
+          if (!(await rateLimit(pool, uid, 'cv-retry', cfg.cvParsesPerDay * 3, 86400))) throw new HttpError(429, 'Too many tries today. Please try again tomorrow.');
+        } else {
+          data = await readBody(req, MAX_CV);
+          if (data.subarray(0, 4).toString() !== '%PDF') throw new HttpError(400, 'Please choose a PDF file.');
+          if (!(await rateLimit(pool, uid, 'cv', cfg.cvParsesPerDay, 86400))) throw new HttpError(429, `You can upload ${cfg.cvParsesPerDay} CVs per day. Please try again tomorrow.`);
+          await d.storage.put(objectPath, data, 'application/pdf');
+          await tx(pool, async (c) => {
+            await c.query('update public.cv_files set is_active = false where user_id = $1 and storage_path <> $2', [uid, objectPath]);
+            await c.query(`insert into public.cv_files (user_id, storage_path, file_name, size_bytes, is_active) values ($1,$2,'cv.pdf',$3,true)
+                           on conflict (storage_path) do update set size_bytes = excluded.size_bytes, is_active = true, created_at = now()`, [uid, objectPath, data.length]);
+          });
+        }
         const { profile, isExample } = await profileJson(uid);
         try {
           const cv = await readCv(data, d.llm());
@@ -489,7 +500,7 @@ export function createApp(d: AppDeps): http.RequestListener {
           await pool.query(`update public.profiles set ${cols.map((c, i) => `${c} = $${i + 2}`).join(', ')} where id = $1`, [uid, ...Object.values(row)]);
           return send(res, 200, { ok: true, filled: true });
         } catch (e) {
-          return send(res, 200, { ok: true, filled: false, warning: `CV saved, but it could not be read automatically: ${(e as Error).message}` });
+          return send(res, 200, { ok: true, filled: false, warning: cvFailureMessage(e), retry: !/^Could not read text/.test((e as Error).message) });
         }
       }
 

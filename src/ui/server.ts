@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { ROOT, PROFILES_DIR, REPORTS_DIR, SECRETS_DIR, SETTINGS_FILE, ensureDir } from '../paths.ts';
 import { listProfiles, loadSettings } from '../config.ts';
-import { applyCv, readCv } from '../cv.ts';
+import { applyCv, cvFailureMessage, readCv } from '../cv.ts';
 import { getLLM } from '../llm/index.ts';
 import { ANTHROPIC_KEY_FILE, anthropicKey } from '../llm/anthropic.ts';
 import { ALL_SOURCES } from '../sources/index.ts';
@@ -160,15 +160,24 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
       return send(res, 200, { ok: true });
     }
 
-    case 'POST /api/cv': {
+    case 'POST /api/cv':
+    case 'POST /api/cv/retry': {
       // Saves the CV, then fills the profile from it (fields the CV does not have stay empty).
-      const data = await readBody(req);
-      if (data.subarray(0, 4).toString() !== '%PDF') return send(res, 400, { error: 'Please choose a PDF file.' });
+      // /retry reads the already saved CV again, without a new upload.
       const id = profileId();
       const { profile, isExample } = readProfile();
-      ensureDir(path.join(PROFILES_DIR, id));
       const cvFile = profile.cvFile || 'cv.pdf';
-      fs.writeFileSync(path.join(PROFILES_DIR, id, cvFile), data);
+      let data: Buffer;
+      if (p === '/api/cv/retry') {
+        const f = path.join(PROFILES_DIR, id, cvFile);
+        if (!fs.existsSync(f)) return send(res, 404, { error: 'I could not find your saved CV. Please upload it again.' });
+        data = fs.readFileSync(f);
+      } else {
+        data = await readBody(req);
+        if (data.subarray(0, 4).toString() !== '%PDF') return send(res, 400, { error: 'Please choose a PDF file.' });
+        ensureDir(path.join(PROFILES_DIR, id));
+        fs.writeFileSync(path.join(PROFILES_DIR, id, cvFile), data);
+      }
       try {
         const cv = await readCv(data, getLLM(loadSettings()));
         const filled = applyCv({ ...profile, cvFile }, cv, isExample);
@@ -176,7 +185,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
         return send(res, 200, { ok: true, filled: true });
       } catch (e) {
         if (isExample) fs.writeFileSync(profileFile(id), JSON.stringify({ ...profile, cvFile }, null, 2));
-        return send(res, 200, { ok: true, filled: false, warning: `CV saved, but it could not be read automatically: ${(e as Error).message}` });
+        return send(res, 200, { ok: true, filled: false, warning: cvFailureMessage(e), retry: !/^Could not read text/.test((e as Error).message) });
       }
     }
 

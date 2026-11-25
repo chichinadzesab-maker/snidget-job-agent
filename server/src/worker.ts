@@ -130,6 +130,7 @@ export async function prepareRun(d: WorkerDeps, run: any) {
     // that did not fit a 500 MB database) and only the candidates are kept (with a shorter description: the AI reads only the first 1,500 characters).
     const all: Candidate[] = [];
     let pending = 0, filtered = 0, after = '';
+    const why = { title: 0, place: 0, workMode: 0, age: 0 }; // why jobs were dropped (shown when nothing matched)
     const noCap = { ...settings, limits: { ...settings.limits, maxCandidatesPerRun: Number.MAX_SAFE_INTEGER, maxPerCompany: Number.MAX_SAFE_INTEGER } };
     for (;;) {
       const page = await pendingJobs(c, uid, settings.limits.maxJobAgeDays, full, { after, limit: PREPARE_PAGE }, u.sets.prefilter_seen_at);
@@ -138,6 +139,12 @@ export async function prepareRun(d: WorkerDeps, run: any) {
       pending += page.length;
       const r = prefilter(page, p, noCap);
       filtered += r.rejected.length;
+      for (const x of r.rejected) {
+        if (x.reason === 'too old') why.age++;
+        else if (x.reason.endsWith('work not wanted')) why.workMode++;
+        else if (x.reason === 'no keyword match' || x.reason === 'avoided title word') why.title++;
+        else why.place++;
+      }
       for (const x of r.top) all.push({ ...x, job: { ...x.job, description: x.job.description.slice(0, 1600) } });
       if (page.length < PREPARE_PAGE) break;
     }
@@ -168,7 +175,7 @@ export async function prepareRun(d: WorkerDeps, run: any) {
     await c.query('update public.user_settings set prefilter_hash = $2, prefilter_seen_at = now() where user_id = $1', [uid, hash]);
     const s = { pending, filtered, candidates: top.length, deferred: deferred.length, toAi: toAi.length,
       limitedByPlan: budget.paused ? 0 : top.length - toAi.length, aiRequests: n, plan: u.plan.id, fullCheck: full,
-      queued: Math.min(waiting.length, queueMax(u.plan.max_ai_jobs_per_day)), aiPaused: budget.paused };
+      queued: Math.min(waiting.length, queueMax(u.plan.max_ai_jobs_per_day)), aiPaused: budget.paused, why };
     await c.query(`update public.runs set phase = $2, stats = $3::jsonb where id = $1`, [run.id, toAi.length ? 'ai' : 'apply', JSON.stringify(s)]);
     return s;
   });

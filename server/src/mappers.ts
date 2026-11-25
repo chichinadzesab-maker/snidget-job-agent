@@ -150,8 +150,11 @@ export function clampToPlan(s: Settings, plan: PlanRow, usage: UsageRow, gmailOn
 }
 
 /** Changes to these make jobs dropped by the free rules worth re-checking. */
+/** Bump when the free prefilter rules change, so every user gets one full re-check with the new rules. */
+const PREFILTER_VERSION = 2;
+
 export function prefilterHash(p: Profile, s: Settings): string {
-  const key = JSON.stringify([p.location, p.languages, p.targetRoles, p.searchTerms, p.skills, p.preferences, s.bold, s.limits.maxJobAgeDays]);
+  const key = JSON.stringify([PREFILTER_VERSION, p.location, p.languages, p.targetRoles, p.searchTerms, p.skills, p.preferences, s.bold, s.limits.maxJobAgeDays]);
   return crypto.createHash('sha256').update(key).digest('hex').slice(0, 32);
 }
 
