@@ -23,3 +23,4 @@ Upload to GitHub.cmd
 # local environment files never go to GitHub
 .env
 .env.*
+.claude/scheduled_tasks.lock

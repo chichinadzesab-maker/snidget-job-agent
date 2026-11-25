@@ -1,0 +1,32 @@
+# Runs every test on each upload to main. Render deploys a new version only after this passes
+# (Render setting: auto-deploy "after CI checks pass"), so a broken version never goes live.
+name: test
+on:
+  push:
+    branches: [main]
+  pull_request: {}
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: server
+      - name: Type check
+        run: npx tsc --noEmit -p . && (cd server && npx tsc --noEmit -p .)
+      - name: UI syntax
+        run: for f in src/ui/*.js site/*.js; do node --check "$f"; done
+      - name: Server tests
+        run: npm test
+        working-directory: server

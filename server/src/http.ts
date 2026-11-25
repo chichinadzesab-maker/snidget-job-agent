@@ -295,7 +295,15 @@ export function createApp(d: AppDeps): http.RequestListener {
       try { return JSON.parse(raw || '{}'); } catch { throw new HttpError(400, 'Bad JSON'); }
     };
 
-    if (p === '/health') return send(res, 200, { ok: true, mode: cfg.mode });
+    if (p === '/health') {
+      // Diagnostic for the proxy setup (which header carries the real visitor IP). Off unless DEBUG_IP_TOKEN is set.
+      const t = process.env.DEBUG_IP_TOKEN;
+      if (t && t.length >= 24 && url.searchParams.get('ip') === t) {
+        const hd = (k: string) => req.headers[k] ?? null;
+        return send(res, 200, { xff: hd('x-forwarded-for'), trueClientIp: hd('true-client-ip'), cfConnectingIp: hd('cf-connecting-ip'), xRealIp: hd('x-real-ip'), remote: req.socket.remoteAddress, used: clientIp(req) });
+      }
+      return send(res, 200, { ok: true, mode: cfg.mode });
+    }
 
     // Paddle webhook: raw body first, signature before anything else.
     if (method === 'POST' && p === '/webhooks/paddle') {
