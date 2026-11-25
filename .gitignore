@@ -19,3 +19,7 @@ research_notes/night/ui-shots/
 research_notes/
 edge-prof*/
 Upload to GitHub.cmd
+
+# local environment files never go to GitHub
+.env
+.env.*

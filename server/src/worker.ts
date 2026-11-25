@@ -10,7 +10,7 @@ import type { Config } from './config.ts';
 import { tx, type Pool } from './db.ts';
 import { hoursSinceFetch, sharedFetch } from './fetch.ts';
 import { clampToPlan, prefilterHash, profileFromRow, settingsFromRow } from './mappers.ts';
-import { addUsage, pendingJobs, planFor, queueMax, reportRows, runLog, runsToday, saveQueue, usageToday } from './repo.ts';
+import { addUsage, pendingJobs, planFor, queueMax, reportRows, runLog, runLimitMessage, runsToday, saveQueue, usageToday } from './repo.ts';
 import { aiBudgetState } from './budget.ts';
 import type { Storage } from './storage.ts';
 import { maybeSendDigest } from './digest.ts';
@@ -55,7 +55,8 @@ export async function enqueueScheduled(pool: Pool): Promise<number> {
                         and (r.created_at at time zone u.zone)::date = (now() at time zone u.zone)::date)
       and not exists (select 1 from public.runs r where r.user_id = u.user_id and r.status in ('queued','running'))
       -- a manual run earlier today may already have used the plan's runs for the day
-      and (select count(*) from public.runs r where r.user_id = u.user_id and r.status in ('running','done')
+      and (select count(*) from public.runs r where r.user_id = u.user_id
+             and (r.status = 'running' or (r.status = 'done' and (coalesce((r.stats->>'toAi')::int, 0) > 0 or coalesce((r.stats->>'candidates')::int, 0) > 0)))
              and r.created_at >= date_trunc('day', now() at time zone 'utc') at time zone 'utc')
           < (select e.runs_per_day from public.user_entitlements(u.user_id) e)
     returning id`);
@@ -108,7 +109,7 @@ export async function prepareRun(d: WorkerDeps, run: any) {
   const u = await loadUser(d, uid);
   if (!u) return finish(d.pool, run.id, 'canceled', 'Account not found', {});
   if (await runsToday(d.pool, uid, run.id) >= u.plan.runs_per_day) {
-    return finish(d.pool, run.id, 'canceled', `Your plan includes ${u.plan.runs_per_day === 1 ? "one run" : `${u.plan.runs_per_day} runs`} a day. Try again tomorrow or upgrade.`, {});
+    return finish(d.pool, run.id, 'canceled', runLimitMessage(u.plan.id, u.plan.runs_per_day), {});
   }
   const p = u.profile;
   if (!p.targetRoles.length && !p.searchTerms.length && !p.skills.length) {

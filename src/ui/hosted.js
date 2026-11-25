@@ -63,7 +63,7 @@ const Hosted = {
     return `<div class="plans">${plans.map((p) => `<div class="plan ${p.id === current ? 'cur' : ''}">
       <h3>${esc(p.name)}</h3><div class="price">${money(p.priceCents)}<small>${p.priceCents ? ' / month' : ''}</small></div>
       <ul>${perks(p).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
-      ${p.id === current ? '<span class="tag ok">Your plan</span>' : p.purchasable ? `<button class="btn small" data-buy="${esc(p.id)}">Choose ${esc(p.name)}</button>` : ''}
+      ${p.id === current ? '<span class="tag ok">Your plan</span>' : p.purchasable ? `<button class="btn small" data-buy="${esc(p.id)}">Choose ${esc(p.name)}</button><small class="renew">${money(p.priceCents)} per month. Renews automatically every month until you cancel. Cancel any time in Account.</small>` : ''}
     </div>`).join('')}</div>
     <p class="note">Clear price, no hidden fees. Cancel or pause in two clicks from Account. 14-day money-back.</p>`;
   },
@@ -135,6 +135,7 @@ const Hosted = {
           <button class="btn ghost" id="acc-export">Download my data</button>
         </div>
       </div>
+      <p class="legal-line"><a href="/terms.html" target="_blank" rel="noopener">Terms</a> · <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a> · <a href="/refund.html" target="_blank" rel="noopener">Refunds</a></p>
       <div class="card danger-zone">
         <h2>Delete my account</h2>
         <p class="hint" style="margin-top:0">This deletes your CV, profile, jobs, history and login, and disconnects Gmail. It can't be undone.${paid ? ' Cancel your plan first so you are not charged again.' : ''}</p>

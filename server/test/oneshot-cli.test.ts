@@ -42,7 +42,7 @@ test('tick-once and fetch-once exit cleanly (code 0) and can run twice; a run qu
   const t1 = await main('tick-once');
   assert.equal(t1.status, 0, t1.out);
   assert.match(t1.out, /tick-once done in/);
-  const runs = (await pg.pool.query(`select status from public.runs where user_id = $1`, [uid])).rows;
+  const runs = (await pg.pool.query(`select status from public.runs where user_id = $1 and trigger = 'manual'`, [uid])).rows;
   assert.deepEqual(runs.map((r) => r.status), ['done'], 'the run went through (no jobs -> nothing for the AI)');
   const t2 = await main('tick-once');
   assert.equal(t2.status, 0, t2.out);

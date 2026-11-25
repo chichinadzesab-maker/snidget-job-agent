@@ -117,6 +117,7 @@ function cvStep() {
   z.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-up"/></svg><b>Drop your CV here, or click to choose</b><small>PDF, up to 15 MB. It stays on this computer.</small>';
   if (window.Hosted?.on) z.querySelector('small').textContent = 'PDF, up to 15 MB. Stored privately in your account.';
   c.append(f, z);
+  if (window.Hosted?.on) { const n = document.createElement('p'); n.className = 'hint'; n.innerHTML = 'An AI service reads your CV to match jobs. See <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a>.'; c.append(n); }
   const b = buttons(c, { ok: '', skip: "I don't have a CV handy" });
   b.ok.remove();
   b.skip.onclick = async () => { clearCtl(); me("I don't have a CV handy"); answer('cv', 'later');

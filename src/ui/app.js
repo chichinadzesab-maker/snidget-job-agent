@@ -22,23 +22,78 @@ const LAST_VISIT = Number(store.get('lastVisit') || 0);
 store.set('lastVisit', String(Date.now()));
 let SEEN = new Set(); try { SEEN = new Set(JSON.parse(store.get('seen') || '[]')); } catch {}
 function markSeen(id) { SEEN.add(id); store.set('seen', JSON.stringify([...SEEN].slice(-3000))); }
+// The server says "daily at 07:00 (UTC)"; show it in the person's own time zone.
+function localTime(txt) {
+  return String(txt || "").replace(/(\d{1,2}):(\d{2}) \(UTC\)/, (_, h, m) => {
+    const d = new Date(); d.setUTCHours(+h, +m, 0, 0);
+    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  });
+}
 function ago(iso) {
   const d = (Date.now() - new Date(iso).getTime()) / 864e5;
   return !isFinite(d) ? '' : d < 1 ? 'found today' : d < 2 ? 'found yesterday' : `found ${Math.floor(d)} days ago`;
 }
 
+// Calm "waking up" notice: the free server sleeps when nobody visits, so the first request can take ~50 seconds.
+const wake = {
+  n: 0, timer: 0,
+  start() {
+    if (this.n++) return;
+    this.timer = setTimeout(() => {
+      let el = document.getElementById('wake');
+      if (!el) { el = document.createElement('div'); el.id = 'wake'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite');
+        el.innerHTML = '<i class="orb live"></i><span><b>Waking up your agent…</b> It naps when nobody is around. This takes up to a minute the first time. No need to reload.</span>';
+        document.body.appendChild(el); }
+      el.classList.add('on');
+    }, 4000);
+  },
+  stop() {
+    if (--this.n > 0) return;
+    this.n = 0; clearTimeout(this.timer); document.getElementById('wake')?.classList.remove('on');
+  },
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Short technical messages from the server, rewritten in plain words.
+const FRIENDLY = [
+  [/^Bad (JSON|job|mark)$|^Unknown (action|plan)$/, 'That did not work. Please reload the page and try again.'],
+  [/^Bad token/, 'Your page was open for a while. Please reload it and try again.'],
+  [/^Time like/, 'Please pick a time, for example 10:00.'],
+  [/^Unknown time zone/, "I couldn't read your time zone. Please reload the page and try again."],
+  [/^Job not found$|^Not found$/, "I can't find that any more. Please reload the page."],
+  [/^Too large/, 'That file is too big. Please use a smaller PDF.'],
+  [/^Already running/, "I'm already on it. Watch the progress on Home."],
+];
+const friendlyMsg = (m) => (FRIENDLY.find(([re]) => re.test(m)) || [])[1] || m;
+
 async function api(path, { method, json, body } = {}) {
   const headers = { 'x-token': window.TOKEN };
   if (json !== undefined) headers['Content-Type'] = 'application/json';
-  let r;
+  const m = method || (json !== undefined || body ? 'POST' : 'GET');
+  let r, t;
+  wake.start();
   try {
-    r = await fetch(path, { method: method || (json !== undefined || body ? 'POST' : 'GET'), headers, body: json !== undefined ? JSON.stringify(json) : body, credentials: 'same-origin' });
-  } catch {
-    throw new Error("I can't reach the app right now. Is the Snidget window still open? Then reload this page.");
-  }
-  const t = await r.text(); let d; try { d = JSON.parse(t); } catch { d = t; }
+    // Reads are retried while the server wakes up (network error or 502/503/504); writes only when the connection never opened.
+    for (let attempt = 0; ; attempt++) {
+      const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 90000);
+      try {
+        r = await fetch(path, { method: m, headers, body: json !== undefined ? JSON.stringify(json) : body, credentials: 'same-origin', signal: ctl.signal });
+        t = await r.text(); clearTimeout(to);
+        if (m === 'GET' && [502, 503, 504].includes(r.status) && attempt < 8) { await sleep(3000 + attempt * 1500); continue; }
+        break;
+      } catch {
+        clearTimeout(to);
+        if (m === 'GET' && attempt < 8) { await sleep(3000 + attempt * 1500); continue; }
+        throw new Error("I can't reach the server right now. Check your internet connection, then try again in a moment.");
+      }
+    }
+  } finally { wake.stop(); }
+  let d; try { d = JSON.parse(t); } catch { d = t; }
   if (r.status === 401 && (window.Hosted?.on || d?.login)) { window.Hosted?.signedOut(); throw new Error('Please sign in again.'); }
-  if (!r.ok) { const e = new Error((d && d.error) || (typeof d === 'string' && d.length < 200 ? d : 'Something went wrong. Please try again.')); e.status = r.status; e.data = d; throw e; }
+  if (!r.ok) {
+    const friendly = r.status >= 500 ? "Something went wrong on our side. Please try again in a moment." : 'Something went wrong. Please try again.';
+    const e = new Error(friendlyMsg((d && typeof d === 'object' && typeof d.error === 'string' && d.error) || friendly)); e.status = r.status; e.data = d; throw e;
+  }
   return d;
 }
 function toast(msg, ms = 3800) {
@@ -89,13 +144,13 @@ function renderHome() {
     ? "I search about 2,700 job sites, read every posting, and keep only the ones that fit you. Press the button and I'll go hunting."
     : T.fits ? `You have ${T.fits} good fit${T.fits === 1 ? '' : 's'} and ${T.maybes} maybe${T.maybes === 1 ? '' : 's'} waiting. Want me to look for more?`
     : noMatchExplain()?.p || "No great fits yet. The market moves every day, so let's try again, or widen your search in My profile.";
-  $('#hello-kicker').textContent = S.schedule.on ? `Daily run on · next ${S.schedule.nextRun || 'soon'}` : 'Your job agent';
+  $('#hello-kicker').textContent = S.schedule.on ? `Daily run on · next ${localTime(S.schedule.nextRun) || 'soon'}` : 'Your job agent';
   const steps = [
     { done: S.cv, t: 'Upload your CV', d: 'I fill in your profile from it.', tab: 'profile', b: 'Upload CV' },
     { done: !S.isExample, t: 'Check your profile', d: 'The jobs you want, your country, how you want to work.', tab: 'profile', b: 'Open profile' },
     { done: !!S.gmail.email, t: 'Connect Gmail (optional)', d: S.gmail.email ? 'Connected: ' + S.gmail.email : 'Only if you want email applications prepared for you.', tab: 'setup', b: 'Connect' },
     { done: !!S.lastRun, t: 'Find jobs', d: 'The first run takes a few minutes. Grab a coffee.', run: true, b: 'Start' },
-    { done: S.schedule.on, t: 'Run it every day', d: S.schedule.on ? 'Next run: ' + (S.schedule.nextRun || 'scheduled') : 'Optional: I run by myself each day.', tab: 'setup', b: 'Set time' },
+    { done: S.schedule.on, t: 'Run it every day', d: S.schedule.on ? 'Next run: ' + (localTime(S.schedule.nextRun) || 'scheduled') : 'Optional: I run by myself each day.', tab: 'setup', b: 'Set time' },
   ];
   $('#steps').innerHTML = steps.map((s, i) => `<li><div class="num ${s.done ? 'done' : ''}">${s.done ? '<svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6"><use href="#i-check"/></svg>' : i + 1}</div>
     <div class="t">${esc(s.t)}<small>${esc(s.d)}</small></div>${s.done ? '' : s.tab ? `<button class="btn ghost small" data-go="${s.tab}">${esc(s.b)}</button>` : `<button class="btn ghost small" data-run>${esc(s.b)}</button>`}</li>`).join('');
@@ -159,7 +214,7 @@ function colorLog(lines) {
 async function startRun() {
   try { await api('/api/run', { json: {} }); showTab('home'); pollRun(); }
   catch (e) {
-    if (e.status === 429 && window.Hosted?.on) return Hosted.upgrade(e.message);
+    if (e.status === 429 && window.Hosted?.on && /runs? for today|today's run/.test(e.message)) return Hosted.upgrade(e.message);
     toast(e.status === 409 ? "I'm already on it. Watch the progress on Home." : e.message); if (e.status === 409) pollRun();
   }
 }
@@ -182,7 +237,7 @@ async function pollRun() {
   $('#run-phases').innerHTML = phaseChips(st, !r.running && r.exitCode === 0);
   $('#run-btn').disabled = r.running; $('#jobs-run').disabled = r.running;
   $('#run-btn').textContent = r.running ? 'Hunting… (a few minutes)' : 'Find jobs now';
-  if (r.running) { $('#run-title').textContent = r.waitingForAi ? 'Waiting for the AI batch (can take up to an hour). You can close this page.' : r.status === 'queued' ? "You're in the queue. I'll start in a moment." : statusLine(st); return setTimeout(pollRun, 1500); }
+  if (r.running) { $('#run-title').textContent = r.waitingForAi ? 'The AI is reading your jobs (can take up to an hour). You can close this page. I keep going without you.' : r.status === 'queued' ? "You're in the queue. I'll start in a moment." : statusLine(st); return setTimeout(pollRun, 1500); }
   if (r.exitCode === 0) {
     $('#run-title').textContent = st.fits || st.maybes ? `Done. ${st.fits} good fits and ${st.maybes} maybes this round.` : 'Done. Nothing new that fits this time. I\'ll keep checking.';
     if (pollRun.live) toast('Done! Your jobs are in the Jobs tab.');
@@ -422,7 +477,7 @@ function fillSettings() {
     const n = items.reduce((a, x) => a + x.sites, 0);
     return `<div class="src-group">${esc(g)} <span>· ${n.toLocaleString()} site${n === 1 ? '' : 's'}</span></div>
     <div class="checks">${items.map((x) => `<label title="${esc(x.homepage || '')}"><input type="checkbox" value="${esc(x.name)}" ${on(x) ? 'checked' : ''}>
-      ${esc(x.label)}${x.sites > 1 ? ' <span class="hint">' + x.sites + '</span>' : ''}${x.needsKey ? ' <small class="hint">needs key</small>' : ''}</label>`).join('')}</div>`;
+      ${esc(x.label)}${x.sites > 1 ? ' <span class="hint">' + x.sites + '</span>' : ''}${x.needsKey ? ' <small class="hint needs-key">needs key</small>' : ''}</label>`).join('')}</div>`;
   }).join('');
   $$('#sources input').forEach((i) => (i.onchange = () => {
     const cnt = $$('#sources input:checked').reduce((n, el) => { const x = S.sources.find((y) => y.name === el.value); return n + (x && !x.needsKey ? x.sites : 0); }, 0);
@@ -476,7 +531,7 @@ function fillSetup() {
   $('#gmail-off').hidden = !S.gmail.email;
   if (!S.gmail.clientFile && !window.Hosted?.on) $('#owner-setup').open = true;
   $('#owner-setup').hidden = !!window.Hosted?.on;
-  $('#sched-status').innerHTML = S.schedule?.on ? `<span class="ok-text">✓ on${S.schedule.nextRun ? ' · next ' + esc(S.schedule.nextRun) : ''}</span>` : '';
+  $('#sched-status').innerHTML = S.schedule?.on ? `<span class="ok-text">✓ on${S.schedule.nextRun ? ' · next ' + esc(localTime(S.schedule.nextRun)) : ''}</span>` : '';
 }
 $('#client-file').onchange = async (e) => {
   const file = e.target.files[0]; if (!file) return;

@@ -160,7 +160,7 @@ test('API: auth required, CSRF for cookie sessions, CV upload fills the profile,
 
   // run-now rate limit: free plan = 1 run per day
   assert.equal((await api.call('POST', '/api/run', { token: t, body: {} })).status, 200);
-  await pg.pool.query(`update public.runs set status = 'done' where user_id = $1`, [uid]);
+  await pg.pool.query(`update public.runs set status = 'done', stats = '{"candidates":5,"toAi":5}' where user_id = $1`, [uid]);
   const again = await api.call('POST', '/api/run', { token: t, body: {} });
   assert.equal(again.status, 429);
 

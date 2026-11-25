@@ -76,12 +76,34 @@ test('plan limits are enforced by the worker (free: 50 AI jobs/day, 1 run/day)',
   await prepareRun(d, run2);
   const r2 = (await pg.pool.query('select status, error from public.runs where id = $1', [run2.id])).rows[0];
   assert.equal(r2.status, 'canceled');
-  assert.match(r2.error, /one run a day/);
+  assert.match(r2.error, /today's run/);
+  assert.match(r2.error, /ready in/);
+  assert.match(r2.error, /upgrade/);
   // and the scheduler does not queue another one today either
   await pg.pool.query(`update public.user_settings set run_hour = 0 where user_id = $1`, [uid]);
   await enqueueScheduled(pg.pool);
   const queued = (await pg.pool.query(`select count(*)::int n from public.runs where user_id = $1 and status = 'queued'`, [uid])).rows[0].n;
   assert.equal(queued, 0);
+});
+
+test('a run that found nothing (or was canceled/failed) does not use up the day', async () => {
+  const { runsToday, runLimitMessage } = await import('../src/repo.ts');
+  const uid = await newUser(pg, 'emptyrun@example.com');
+  const ins = (status: string, stats: object) => pg.pool.query(`insert into public.runs (user_id, status, trigger, stats) values ($1,$2,'manual',$3::jsonb)`, [uid, status, JSON.stringify(stats)]);
+  await ins('done', { candidates: 0, toAi: 0 });
+  await ins('canceled', {});
+  await ins('failed', {});
+  assert.equal(await runsToday(pg.pool, uid), 0);
+  await ins('done', { candidates: 3, toAi: 0 });
+  assert.equal(await runsToday(pg.pool, uid), 1);
+  assert.equal(await runsToday(pg.pool, uid, (await pg.pool.query('select max(id) i from public.runs where user_id = $1', [uid])).rows[0].i), 0);
+  await ins('running', {});
+  assert.equal(await runsToday(pg.pool, uid), 2);
+  const msg = runLimitMessage('free', 1, new Date('2026-01-01T20:30:00Z'));
+  assert.match(msg, /about 3 hours/);
+  assert.match(msg, /upgrade/i);
+  assert.ok(!/upgrade/i.test(runLimitMessage('pro', 3, new Date('2026-01-01T23:50:00Z'))));
+  assert.match(runLimitMessage('pro', 3, new Date('2026-01-01T23:50:00Z')), /10 minutes/);
 });
 
 test('scheduler queues one run per user when their local hour has come', async () => {

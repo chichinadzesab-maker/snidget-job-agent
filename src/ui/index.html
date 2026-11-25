@@ -68,6 +68,7 @@ try { var t = localStorage.getItem('scoutly.theme'); if (t) document.documentEle
     </nav>
     <div class="foot">
       <div id="plan-box" hidden></div>
+      <nav class="legal" aria-label="Legal"><a href="/terms.html" target="_blank" rel="noopener">Terms</a> · <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a> · <a href="/refund.html" target="_blank" rel="noopener">Refunds</a></nav>
       <div class="agent-state"><span class="dot" id="agent-dot"></span><span id="agent-text">Agent is resting</span></div>
       <button class="theme-btn" id="theme-btn" type="button" title="Switch light / dark"><span aria-hidden="true">◐</span> <span class="lbl">Theme</span></button>
     </div>
@@ -243,6 +244,7 @@ try { var t = localStorage.getItem('scoutly.theme'); if (t) document.documentEle
             <button class="btn" id="gmail-btn">Connect Gmail</button>
             <button class="btn danger" id="gmail-off" hidden>Disconnect</button>
           </div>
+          <p class="hint hosted-only">We only use Gmail access to create the drafts you ask for. Google API Limited Use applies.</p>
           <p class="note">A Google window opens: pick your account and press <b>Allow</b>. That's it.</p>
           <p id="auth-link" class="callout" hidden>No Google tab opened? <a target="_blank" rel="noopener">Click here to sign in</a>.</p>
           <details id="owner-setup" style="margin-top:12px"><summary class="hint">App owner setup (one time, not for users)</summary>

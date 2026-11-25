@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{brand} — AI job agent that searches ~2,700 job sites for you</title>
 <meta name="description" content="An AI agent that scans about 2,700 job sites every day, matches roles to your CV and tells you which ones are worth your time.">
-<link rel="stylesheet" href="style.css"><script src="brand.js"></script>
+<link rel="icon" href="favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="style.css"><script src="brand.js"></script>
 <style>
 .hero{padding:40px 0 70px;display:grid;gap:40px;grid-template-columns:1.1fr .9fr;align-items:center}
 @media(max-width:860px){.hero{grid-template-columns:1fr}}
@@ -79,20 +79,20 @@ details{border-bottom:1px solid var(--line);padding:14px 0}summary{cursor:pointe
 </div></div></section>
 
 <section id="pricing"><div class="wrap">
-<h2>Simple pricing</h2><p class="ph">PLACEHOLDER PRICES, not final. Payments will be handled by Paddle (merchant of record).</p>
+<h2>Simple pricing</h2><p style="color:var(--mut)">Paid plans renew monthly until you cancel. Cancel any time in the app.</p>
 <div class="grid g3" style="margin-top:20px">
 <div class="card price"><h3>Free</h3><div class="amt">$0</div><ul><li>Daily scan, top matches</li><li>Limited results per day</li><li>Application tracker</li></ul><a class="btn ghost" href="/app">Start free</a></div>
-<div class="card price pop"><h3>Basic</h3><div class="amt">$9<small style="font-size:1rem;color:var(--mut)">/mo</small></div><ul><li>All ~2,700 sites</li><li>Full Good fits + Maybe list</li><li>Ready-to-send emails in Gmail, one click</li></ul><a class="btn" href="/app">Choose Basic</a></div>
-<div class="card price"><h3>Pro</h3><div class="amt">$19<small style="font-size:1rem;color:var(--mut)">/mo</small></div><ul><li>Everything in Basic</li><li>Higher daily limits</li><li>Gmail drafts and auto-send (coming soon)</li></ul><a class="btn ghost" href="/app">Choose Pro</a></div>
+<div class="card price pop"><h3>Pro</h3><div class="amt">$11.99<small style="font-size:1rem;color:var(--mut)">/mo</small></div><ul><li>All ~2,700 sites</li><li>Full Good fits + Maybe list</li><li>Ready-to-send emails in Gmail, one click</li></ul><small style="display:block;color:var(--mut);margin-bottom:10px">Renews monthly until you cancel</small><a class="btn" href="/app">Choose Pro</a></div>
+<div class="card price"><h3>Max</h3><div class="amt">$23.99<small style="font-size:1rem;color:var(--mut)">/mo</small></div><ul><li>Everything in Pro</li><li>Higher daily limits</li><li>Gmail drafts and auto-send (coming soon)</li></ul><small style="display:block;color:var(--mut);margin-bottom:10px">Renews monthly until you cancel</small><a class="btn ghost" href="/app">Choose Max</a></div>
 </div>
-<p style="color:var(--mut);font-size:.9rem">Prices in USD; taxes may be added at checkout. 14-day refund: see the <a href="refund.html">refund policy</a>.</p>
+<p style="color:var(--mut);font-size:.9rem">Prices in USD per month, renewing monthly until you cancel; taxes may be added at checkout. Payments are handled by Paddle. 14-day refund: see the <a href="refund.html">refund policy</a>.</p>
 </div></section>
 
 <section id="faq"><div class="wrap" style="max-width:780px">
 <h2>Questions</h2>
 <details><summary>Will it get me a job?</summary><p>No one can promise that. It saves you hours of searching and shows you more relevant openings. The rest is up to you and the market.</p></details>
 <details><summary>Does it send applications without asking?</summary><p>Only if you choose that. By default it just shows jobs; for email jobs it writes the email, and you open it in Gmail, check it and press Send yourself.</p></details>
-<details><summary>What happens to my CV?</summary><p>It is processed by an AI provider (Anthropic) to match jobs. We don't sell it. You can delete it any time. See the <a href="privacy.html">privacy policy</a>.</p></details>
+<details><summary>What happens to my CV?</summary><p>It is processed by a third-party AI service (Google Gemini during testing, Anthropic Claude at launch) to match jobs. We don't sell it. You can delete it any time. See the <a href="privacy.html">privacy policy</a>.</p></details>
 <details><summary>Which countries does it cover?</summary><p>We start with the USA and add more regions over time. Many sources are global and remote.</p></details>
 <details><summary>Can I cancel?</summary><p>Yes, any time, and there is a 14-day refund. See <a href="refund.html">refunds</a>.</p></details>
 </div></section>

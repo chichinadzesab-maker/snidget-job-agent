@@ -13,7 +13,7 @@ import { signHs256, verifyJwt, type JwtOptions } from './jwt.ts';
 import { planOut, profileFromRow, profileToRow, settingsFromRow, settingsToRow, type PlanRow } from './mappers.ts';
 import { loginPage, previewCheckoutPage, previewPortalPage } from './pages.ts';
 import { fakeId, handlePaddleEvent, portalUrl, priceForPlan, signPaddle, verifyPaddleSignature } from './paddle.ts';
-import { planFor, rateLimit, reportRows, runsToday, totals, usageToday } from './repo.ts';
+import { planFor, rateLimit, runLimitMessage, reportRows, runsToday, totals, usageToday } from './repo.ts';
 import type { AuthAdmin, Storage } from './storage.ts';
 import { checkUnsubscribe, loginEmail, sendEmail, type Mailer } from './email.ts';
 import { canSendLogin } from './budget.ts';
@@ -47,6 +47,20 @@ const TYPES: Record<string, string> = {
 const SESSION_DAYS = 7;
 // Report / email pages show text that came from job sites: defense in depth, no script can ever run there.
 const NO_SCRIPT_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src https: data:; form-action 'none'; frame-ancestors 'none'; base-uri 'none'";
+// Normal pages (site, login, app). Inline scripts/styles are still used by the pages, so 'unsafe-inline' stays for those two
+// (the report pages above are the strict ones); everything else is pinned to the exact hosts the pages load.
+//  jsdelivr = supabase-js on /login, cdn.paddle.com = Paddle.js, *.paddle.com frames = Paddle checkout, *.supabase.co = auth API.
+const PAGE_CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.paddle.com https://*.paddle.com https://public.profitwell.com",
+  "style-src 'self' 'unsafe-inline' https://*.paddle.com",
+  "img-src 'self' data: https:",
+  "font-src 'self' data: https://*.paddle.com",
+  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.paddle.com https://*.profitwell.com",
+  "frame-src https://*.paddle.com",
+  "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'",
+].join('; ');
+const PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=(), usb=(), serial=(), bluetooth=(), payment=(self "https://buy.paddle.com" "https://sandbox-buy.paddle.com")';
 const MAX_JSON = 1024 * 1024;
 const MAX_CV = 10 * 1024 * 1024;
 
@@ -508,7 +522,7 @@ export function createApp(d: AppDeps): http.RequestListener {
         const open = await pool.query(`select 1 from public.runs where user_id = $1 and status in ('queued','running')`, [uid]);
         if (open.rowCount) throw new HttpError(409, 'Already running');
         const plan = await planFor(pool, uid);
-        if (await runsToday(pool, uid) >= plan.runs_per_day) throw new HttpError(429, `Your plan includes ${plan.runs_per_day === 1 ? "one run" : `${plan.runs_per_day} runs`} a day. New jobs come with tomorrow's run${plan.id === 'free' ? ', or upgrade for more' : ''}.`);
+        if (await runsToday(pool, uid) >= plan.runs_per_day) throw new HttpError(429, runLimitMessage(plan.id, plan.runs_per_day));
         if (!(await rateLimit(pool, uid, 'run', 1, cfg.runNowCooldownMin * 60))) throw new HttpError(429, `Please wait ${cfg.runNowCooldownMin} minutes between runs.`);
         await pool.query(`insert into public.runs (user_id, status, trigger) values ($1, 'queued', 'manual')`, [uid]);
         d.worker?.kick();
@@ -639,6 +653,9 @@ export function createApp(d: AppDeps): http.RequestListener {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'same-origin');
     res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Content-Security-Policy', PAGE_CSP); // report pages replace it with the stricter NO_SCRIPT_CSP
+    res.setHeader('Permissions-Policy', PERMISSIONS_POLICY);
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups'); // Paddle/payment popups keep working
     if (secure) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
     handle(req, res).catch((e) => {
       if (e instanceof HttpError) return send(res, e.status, { error: e.message, ...e.extra });

@@ -7,7 +7,7 @@ import { deleteAccount } from '../src/http.ts';
 import { signHs256, verifyJwt } from '../src/jwt.ts';
 import { localAuthAdmin } from '../src/storage.ts';
 import { upsertJobs } from '../src/repo.ts';
-import { fakeJobs, memStorage, newUser, startLocalPg, testConfig, TEST_JWT_SECRET, type LocalPg } from './helpers.ts';
+import { fakeJobs, memStorage, newUser, startApi, startLocalPg, testConfig, TEST_JWT_SECRET, type LocalPg } from './helpers.ts';
 
 let pg: LocalPg;
 before(async () => { pg = await startLocalPg(); });
@@ -125,4 +125,21 @@ test('account delete removes every row of the user in every table (and their CV 
   assert.equal(storage.files.has(`${uid}/cv.pdf`), false);
   assert.equal(storage.files.has(`${keep}/cv.pdf`), true);
   assert.deepEqual(revoked, ['https://oauth2.googleapis.com/revoke'], 'Gmail token revoked at Google');
+});
+
+test('security headers: CSP, Permissions-Policy, COOP on pages; report pages stay strict; anon cannot touch email_log', async () => {
+  const api = await startApi(pg, testConfig({ databaseUrl: pg.url }));
+  try {
+    for (const p of ['/', '/login', '/health']) {
+      const r = await api.call('GET', p);
+      const csp = r.headers.get('content-security-policy') ?? '';
+      for (const need of ["object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'", 'https://cdn.paddle.com', 'https://cdn.jsdelivr.net', 'wss://*.supabase.co']) assert.ok(csp.includes(need), `${p}: CSP lacks ${need}`);
+      assert.ok(!csp.includes('*;') && !/script-src[^;]*\shttps:(\s|;|$)/.test(csp), 'no wildcard script source');
+      assert.match(r.headers.get('permissions-policy') ?? '', /camera=\(\)/);
+      assert.equal(r.headers.get('cross-origin-opener-policy'), 'same-origin-allow-popups');
+      assert.equal(r.headers.get('x-frame-options'), 'DENY');
+    }
+  } finally { await api.close(); }
+  const g = await pg.pool.query(`select count(*)::int n from information_schema.role_table_grants where table_schema = 'public' and table_name in ('email_log','login_tokens_used') and grantee in ('anon','authenticated','PUBLIC')`).catch(() => ({ rows: [{ n: 0 }] }));
+  assert.equal(g.rows[0].n, 0);
 });

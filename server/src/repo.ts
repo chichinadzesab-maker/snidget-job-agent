@@ -66,13 +66,25 @@ export async function addUsage(q: Q, uid: string, d: Partial<{ candidates: numbe
     [uid, d.candidates ?? 0, d.ai ?? 0, d.drafts ?? 0, d.sends ?? 0, d.inTok ?? 0, d.outTok ?? 0]);
 }
 
-/** Runs that count against plans.runs_per_day today (UTC day). */
+/** Runs that count against plans.runs_per_day today (UTC day). A run only uses up the day when it found
+ *  candidates or sent jobs to the AI (or is still running); empty, failed or canceled runs do not. */
 export async function runsToday(q: Q, uid: string, exceptRunId?: number): Promise<number> {
   const r = await q.query(
-    `select count(*)::int n from public.runs where user_id = $1 and status in ('running','done')
+    `select count(*)::int n from public.runs where user_id = $1
+       and (status = 'running' or (status = 'done' and (coalesce((stats->>'toAi')::int, 0) > 0 or coalesce((stats->>'candidates')::int, 0) > 0)))
        and created_at >= date_trunc('day', now() at time zone 'utc') at time zone 'utc' and id <> coalesce($2, -1)`,
     [uid, exceptRunId ?? null]);
   return r.rows[0].n;
+}
+
+/** Friendly text for "daily run limit reached": says when the next run is possible (UTC midnight) and offers an upgrade. */
+export function runLimitMessage(planId: string, runsPerDay: number, now: Date = new Date()): string {
+  const next = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
+  const mins = Math.max(1, Math.ceil((next - now.getTime()) / 60000));
+  const h = Math.floor(mins / 60), m = mins % 60;
+  const when = h >= 1 ? `about ${h} hour${h === 1 ? '' : 's'}${h < 3 && m >= 15 ? ` ${m} min` : ''}` : `${m} minute${m === 1 ? '' : 's'}`;
+  return `You've used ${runsPerDay === 1 ? "today's run" : `your ${runsPerDay} runs for today`}. Your next run is ready in ${when} (at midnight UTC).` +
+    (planId === 'free' ? ' Want more runs? You can upgrade any time on the Account tab.' : '');
 }
 
 /** Jobs this user's AI has not judged and that are not waiting in an AI request.
