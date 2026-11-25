@@ -2,7 +2,7 @@
 window.BRAND = {
   name: 'Snidget',
   tagline: 'Your AI job agent',
-  seller: '[SELLER NAME]',
+  seller: 'Saba Tchitchinadze',
   email: '[CONTACT EMAIL]',
   address: '[SELLER ADDRESS]',
   domain: '' // set when the domain is bought

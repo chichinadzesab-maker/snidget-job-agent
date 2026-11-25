@@ -85,9 +85,15 @@ async function production() {
 }
 
 /** FETCH_SOURCES=remotive,companies limits the shared fetch to some sources (tests, debugging); default all. */
+/** Sources whose terms forbid or need permission for commercial use stay off in the paid product
+ *  (research_notes/night/source-terms.md, research_notes/day/legal.md). Turn one on only with written permission:
+ *  EXCLUDE_SOURCES="" (or a shorter list) after the owner has it. */
+export const DEFAULT_EXCLUDED = ['remotive', 'arbeitnow', 'adzuna', 'jooble', 'freelancer'];
 function pickSources() {
   const want = (process.env.FETCH_SOURCES ?? '').split(',').map((x) => x.trim()).filter(Boolean);
-  return want.length ? ALL_SOURCES.filter((x) => want.includes(x.name)) : ALL_SOURCES;
+  const off = (process.env.EXCLUDE_SOURCES ?? DEFAULT_EXCLUDED.join(',')).split(',').map((x) => x.trim()).filter(Boolean);
+  const list = want.length ? ALL_SOURCES.filter((x) => want.includes(x.name)) : ALL_SOURCES;
+  return list.filter((x) => !off.includes(x.name) && x.commercialUse !== 'forbidden-without-paid-plan');
 }
 
 /** One-shot worker with a hard time limit (GitHub Actions jobs are killed at the job timeout; we stop first and
@@ -159,7 +165,7 @@ async function preview() {
     throw new Error('Preview mode is only for a local PC (unset DATABASE_URL / NODE_ENV=production).');
   }
   const { startLocalPg } = await import('./pglite.ts');
-  const dir = path.join(import.meta.dirname, '..', '.preview-data');
+  const dir = process.env.PREVIEW_DIR || path.join(import.meta.dirname, '..', '.preview-data');
   fs.mkdirSync(dir, { recursive: true });
   const secretsFile = path.join(dir, 'secrets.json');
   const secrets = fs.existsSync(secretsFile) ? JSON.parse(fs.readFileSync(secretsFile, 'utf8')) : {

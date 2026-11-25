@@ -227,6 +227,8 @@ export function checkProduction(cfg: Config) {
     if (liveKey !== wantLive || liveTok !== wantLive) missing.push(`PADDLE_API_KEY / PADDLE_CLIENT_TOKEN do not match PADDLE_ENV=${p.environment}`);
   }
   if (cfg.email.provider === 'resend' && !/@/.test(cfg.email.from)) missing.push('EMAIL_FROM (needed because RESEND_API_KEY is set)');
+  // CAN-SPAM: every commercial email must carry a real postal address (fines up to $53,088 per email).
+  if (cfg.email.provider === 'resend' && /set MAIL_POSTAL_ADDRESS|^\s*$/.test(cfg.email.postalAddress)) missing.push('MAIL_POSTAL_ADDRESS (a real postal address, e.g. a virtual mailbox: required by US law in emails)');
   if (missing.length) throw new Error(`Server configuration is incomplete:\n - ${missing.join('\n - ')}`);
 }
 

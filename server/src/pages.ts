@@ -68,7 +68,7 @@ export function previewPortalPage(sub: any, csrf: string): string {
 <p>Plan: <b>${esc(sub.plan_id)}</b> · status <b>${esc(sub.status)}</b>${sub.current_period_end ? ` · paid until ${esc(new Date(sub.current_period_end).toDateString())}` : ''}${sub.cancel_at_period_end ? ' · <b>cancels at period end</b>' : ''}</p>
 <form method="post" action="/preview/portal"><input type="hidden" name="csrf" value="${esc(csrf)}"><div class="row">
 ${btn('cancel_at_end', 'Cancel at period end')}${btn('resume', 'Keep my plan (undo cancel)')}${btn('past_due', 'Simulate failed renewal')}
-${btn('renew', 'Simulate renewal paid')}${btn('cancel_now', 'Cancel now')}${btn('switch', sub.plan_id === 'pro' ? 'Switch to Basic' : 'Switch to Pro')}</div></form>
+${btn('renew', 'Simulate renewal paid')}${btn('cancel_now', 'Cancel now')}${btn('switch', sub.plan_id === 'pro' ? 'Switch to Pro' : 'Switch to Max')}</div></form>
 <p><a href="/app">Back to the app</a></p>`);
 }
 

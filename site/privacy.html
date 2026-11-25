@@ -3,67 +3,82 @@
 <title>Privacy Policy — {brand}</title><link rel="stylesheet" href="style.css"><script src="brand.js"></script></head><body>
 <div class="wrap"><nav class="top"><a class="logo" href="index.html"><i></i><span data-brand>Snidget</span></a><div class="links"><a href="terms.html">Terms</a><a href="refund.html">Refunds</a></div></nav></div>
 <main class="legal">
-<div class="draft">DRAFT — have a lawyer review before publishing.</div>
+<div class="draft">DRAFT — not yet reviewed by a lawyer. Review before launch.</div>
 <h1>Privacy Policy</h1>
-<p>Last updated: [DATE]</p>
+<p>Last updated: November 25, 2026</p>
 
-<h2>1. Controller</h2>
-<p><span data-seller>[SELLER NAME]</span>, <span data-address>[SELLER ADDRESS]</span>, is the controller of personal data processed through <span data-brand>Snidget</span> (the "Service"). Contact (including for privacy requests): <a data-mailto href="#">[CONTACT EMAIL]</a>. [EU/UK REPRESENTATIVE OR DPO, IF REQUIRED]</p>
+<p>Short version: we use your CV and email only to find jobs for you. We do not sell your data. We do not use it for ads. You can download it or delete it yourself.</p>
+
+<h2>1. Who is responsible</h2>
+<p><span data-seller>[SELLER NAME]</span>, an individual entrepreneur registered in Georgia (the country), <span data-address>[SELLER ADDRESS]</span>, runs <span data-brand>Snidget</span> (the "Service") and decides how your personal data is used. Privacy questions and requests: <a data-mailto href="#">[CONTACT EMAIL]</a>. The Service is for people in the United States for now. It is not offered to people in the EU, UK or Switzerland yet.</p>
 
 <h2>2. Data we collect</h2>
 <ul>
-<li><b>Account data:</b> email address, login identifiers, plan and billing status.</li>
-<li><b>CV and profile data:</b> the CV you upload and the details extracted from it (name, contact details, education, experience, skills, languages), plus your preferences (target roles, work mode, countries, job types, salary wish, words to hide, apply mode, schedule).</li>
-<li><b>Job and application data:</b> jobs matched for you, their scores and status, and applications you track.</li>
-<li><b>Gmail data (only if you connect Gmail):</b> we create drafts and, only if you enable it, send emails you authorized. We do not read, search or store your other emails.</li>
-<li><b>Technical data:</b> IP address, device and browser information, logs, and cookies needed to keep you signed in.</li>
-<li><b>Payment data:</b> payments are handled by Paddle. We receive order status, plan, country and tax information, not your full card number.</li>
+<li><b>Account:</b> your email address, a user ID, your plan and billing status. We also log the email messages we send you (address, subject, status) for up to 40 days.</li>
+<li><b>CV and profile:</b> the PDF you upload (stored in a private folder), and what we read from it: name, contact details, education, work history, skills, languages. Also your preferences: target roles, work style, countries, job types, salary wish, words to hide, schedule and email settings.</li>
+<li><b>Jobs and activity:</b> jobs matched to you, their scores and reasons, jobs you mark or track, application drafts, and daily summaries.</li>
+<li><b>Gmail (only if you connect it):</b> a sign-in token, stored encrypted, and your Gmail address. We use it only to create drafts, or to send emails you have allowed. We do not read your other emails. "Open in Gmail" links need no connection.</li>
+<li><b>Technical:</b> IP address, browser and server logs (kept up to 14 days), and a sign-in cookie.</li>
+<li><b>Payment:</b> Paddle takes your payment. We get your order status, plan, country and tax details, not your card number.</li>
 </ul>
+<p>You give us this data directly, or our systems create it (for example scores). We do not buy data about you.</p>
 
-<h2>3. Why we use it (and legal bases)</h2>
+<h2>3. Why we use it</h2>
 <ul>
-<li>To provide the Service: finding, matching and showing jobs, preparing drafts (contract).</li>
-<li>To run payments, prevent fraud, meet tax and legal duties (contract, legal obligation, legitimate interests).</li>
-<li>To secure and improve the Service and to support you (legitimate interests).</li>
-<li>Marketing emails only with your consent where required; you can unsubscribe at any time.</li>
+<li>To run the Service: find, score and show jobs, send your daily email and sign-in links, prepare application text.</li>
+<li>To take payments, stop fraud and follow tax and other laws.</li>
+<li>To keep the Service safe, fix problems and answer your questions.</li>
 </ul>
-<p>We do not sell your personal data and do not use your CV to train AI models.</p>
+<p>We do not sell your personal data. We do not share it for advertising. We do not use your CV to train AI models. Please do not put sensitive details in your CV that you do not want processed (for example health or religion).</p>
 
-<h2>4. AI processing and processors</h2>
-<p>To match jobs, we send your CV content, preferences and job postings to an AI provider. Currently this is <b>Anthropic</b> (Claude models), acting as our processor under its commercial terms. [LAWYER: confirm Anthropic data-retention and no-training terms and add a DPA reference.] AI output can contain errors; a person should check it before relying on it. We do not make decisions with legal effects about you solely by automated means: the AI only suggests jobs and drafts.</p>
-<p>Other processors: hosting and database provider [e.g. Supabase / cloud region], email sending, error logging, and <b>Paddle.com</b> (Merchant of Record, an independent controller for payment data, see Paddle's privacy notice). Full list: [PROCESSOR LIST].</p>
+<h2>4. AI processing and our service providers</h2>
+<p><b>AI reads your CV.</b> To match jobs, we send CV details, your preferences and job postings to an AI provider. AI scores can be wrong, and a person should check them. The AI only suggests jobs and wording. It makes no decision about you with legal or similar effect.</p>
+<ul>
+<li><b>Anthropic (Claude), US:</b> our AI provider for real customers. Under its <a href="https://www.anthropic.com/legal/commercial-terms">commercial terms</a> Anthropic may not train its models on our data. It may keep inputs and outputs for a limited time (by default up to 30 days; longer if its safety systems flag them). [OWNER: confirm current retention before launch.]</li>
+<li><b>Google (Gemini API), US:</b> used only during our testing period with test data. Google's free (unpaid) terms say Google may use that content to improve its products and that people may read it. We will not send real customer CVs to a free Gemini plan. Before real customers sign up we switch to Anthropic (or a paid Google plan), and we will update this page.</li>
+<li><b>Supabase, US (us-east-1):</b> database, sign-in and private file storage (your CV).</li>
+<li><b>Render, US:</b> runs our app server.</li>
+<li><b>GitHub (GitHub Actions), US:</b> runs our scheduled daily jobs. It handles job data and technical details, not your CV file.</li>
+<li><b>Resend, US:</b> sends our emails (sign-in links, daily email). [Planned. Keep this line once live.]</li>
+<li><b>Cloudflare:</b> DNS and network protection. [Planned. Keep this line once live.]</li>
+<li><b>Paddle.com Market Limited:</b> Merchant of Record. It is an independent controller of your payment data. See <a href="https://www.paddle.com/legal/privacy">Paddle's privacy notice</a>.</li>
+<li><b>Google (Gmail), only if you connect it:</b> see the next section.</li>
+</ul>
 
 <h2>5. Google user data (Gmail)</h2>
-<p>If you connect Gmail, <span data-brand>Snidget</span>'s use and transfer of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. We use Gmail access only to provide the user-facing feature you enabled (creating drafts or sending the emails you authorize). We do not use it for advertising, do not sell it, do not allow humans to read it except with your consent, for security investigation, or to comply with law, and do not use it to train AI models. You can revoke access at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a> or in the Service.</p>
+<p>If you connect Gmail, <span data-brand>Snidget</span>'s use and transfer of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. We use Gmail access only to give you the feature you turned on (creating drafts, or sending the emails you allow). We do not use it for ads and do not sell it. No person reads it except with your consent, to look into abuse or security, or to follow the law. We do not use it to train AI models. You can revoke access at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a> or in the Service ("Disconnect Gmail"). We then delete the stored token.</p>
 
 <h2>6. Job data from third parties</h2>
 <p>Job postings come from public third-party sites and feeds. They are about jobs, not about you, and may contain company contact details (for example a recruiter email) that we use only to help you apply.</p>
 
-<h2>7. Sharing and international transfers</h2>
-<p>We share data only with the processors above, when you ask us to (for example by sending an application email), or where law requires. Data may be processed in the United States and other countries; where required we use safeguards such as Standard Contractual Clauses.</p>
+<h2>7. Sharing and transfers</h2>
+<p>We share data only with the providers above, when you ask us to (for example by creating a draft in your Gmail), or when the law requires it. Our servers are in the United States. Our company is in Georgia, so we may also access data from there.</p>
 
-<h2>8. Retention</h2>
-<p>We keep your data while your account is active. When you delete your account we delete or anonymize your CV, profile, matches and connections within [30] days, except what we must keep for legal, tax or fraud-prevention reasons (for example invoices, held by us and Paddle). Backups expire within [90] days.</p>
-
-<h2>9. Your rights, export and deletion</h2>
-<p>You can export your data and delete your account in the Service settings, or by emailing us. Depending on where you live you may have the right to access, correct, delete, restrict, object, and port your data, and to withdraw consent.</p>
+<h2>8. How long we keep data</h2>
 <ul>
-<li><b>GDPR/UK GDPR:</b> you may also complain to your supervisory authority.</li>
-<li><b>California (CCPA/CPRA):</b> you may request to know, delete, correct, and opt out of sale or sharing. We do not sell or share personal information for cross-context behavioral advertising, and we will not discriminate against you for exercising your rights.</li>
+<li><b>While your account is active:</b> your profile, CV file, matches and history.</li>
+<li><b>When you delete your account</b> (Account, "Delete my account"): we remove your CV file, profile, matches, history and login, and revoke and delete your Gmail token. This happens right away. Your login emails are removed from our email log too.</li>
+<li><b>Backups:</b> we make a weekly backup of account data and keep the newest 8. Deleted data can stay in backups for up to about 8 weeks, then it is overwritten.</li>
+<li><b>Job data</b> (not about you) is removed when it is old or no longer listed. Matches you did not act on are removed after about 180 days.</li>
+<li><b>Logs:</b> server logs 14 days, email log 40 days, payment event records 90 days.</li>
+<li><b>Payment and tax records</b> are kept by Paddle, and by us as the law requires.</li>
 </ul>
-<p>We reply within the legal deadlines (generally 30–45 days).</p>
 
-<h2>10. Cookies</h2>
-<p>We use only the cookies and local storage needed to sign you in and remember settings. [If analytics are added, describe them and add a consent banner.]</p>
+<h2>9. Your choices and rights</h2>
+<p>In Account you can download your data and delete your account yourself. You can turn off the daily email, or use the unsubscribe link in it. For anything else, email <a data-mailto href="#">[CONTACT EMAIL]</a>. We reply within 45 days.</p>
+<p><b>US state privacy laws.</b> Some states (for example California, Colorado, Virginia, Texas) give you rights to know, access, correct, delete and port your data, and to opt out of sale, targeted ads and profiling. We do not sell or share personal data, and we do not use it for targeted ads. We offer these rights to everyone in the US, whether or not a law requires it. We will not treat you worse for using them. If we refuse a request, you may appeal by email. [OWNER: when a state law starts to apply to us, add its required wording.]</p>
+
+<h2>10. Cookies and tracking</h2>
+<p>We use only the cookie and browser storage needed to keep you signed in and remember settings (for example light or dark mode). We do not use advertising or tracking cookies, and we do not track you across other sites. [OWNER: if you add analytics, update this and add choices.]</p>
 
 <h2>11. Security</h2>
-<p>We use encryption in transit, access controls and least-privilege access. No system is perfectly secure; tell us at once if you suspect a problem.</p>
+<p>We use encrypted connections, a private CV folder, encrypted Gmail tokens and limited access. No system is perfectly safe. If something goes wrong, we will tell affected users as the law requires. Tell us at once if you suspect a problem.</p>
 
 <h2>12. Children</h2>
-<p>The Service is not for people under 18, and we do not knowingly collect their data.</p>
+<p>The Service is only for people aged 18 or older. We do not knowingly collect data from anyone under 18. If you think a child has given us data, email us and we will delete it.</p>
 
 <h2>13. Changes</h2>
-<p>We will post updates here and notify you of material changes.</p>
+<p>We will post updates here and tell you about material changes by email or in the app.</p>
 
 <p>See also: <a href="terms.html">Terms of Service</a> · <a href="refund.html">Refund Policy</a></p>
 </main>
