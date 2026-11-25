@@ -75,6 +75,16 @@ const next = new URLSearchParams(location.search).get('next');
 const dest = next && /^\/app(\/|$|#|\?)/.test(next) ? next : '/app';
 let CFG = { mode: 'preview' }, SB = null;
 const err = (m) => ($('#err').textContent = m || '');
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+// Supabase answers in technical English; show something friendly instead.
+function friendly(m) {
+  const s = String(m || '');
+  if (/rate limit|only request this after|too many/i.test(s)) return 'I just sent you a link. Please wait a minute before asking for another one, and check your spam folder.';
+  if (/invalid.*email|email.*invalid/i.test(s)) return "That email doesn't look right. Check for typos.";
+  if (/signups? not allowed|not authorized/i.test(s)) return "This email can't sign in yet. Please try another address.";
+  if (/fetch|network|load failed/i.test(s)) return "I can't reach the server. Check your connection and try again.";
+  return s.length > 140 || /[{}<>]|HTTP d/.test(s) ? 'Something went wrong. Please try again in a moment.' : s;
+}
 async function j(path, body) {
   const r = await fetch(path, { method: body ? 'POST' : 'GET', headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined, credentials: 'same-origin' });
   const d = await r.json().catch(() => ({}));
@@ -87,13 +97,22 @@ async function useSupabase() {
   // Coming back from the email link or Google: exchange the session for our cookie.
   const { data } = await SB.auth.getSession();
   if (data?.session?.access_token) {
-    $('#step-email').innerHTML = '<h2>Signing you in…</h2>';
-    await j('/api/auth/session', { accessToken: data.session.access_token });
-    location.replace(dest);
+    $('#go').disabled = true; $('#go').textContent = 'Signing you in…';
+    try { await j('/api/auth/session', { accessToken: data.session.access_token }); location.replace(dest); return; }
+    catch (e) { await SB.auth.signOut().catch(() => {}); throw new Error("That sign-in didn't finish. Please ask for a new link."); }
+    finally { $('#go').disabled = false; $('#go').textContent = 'Email me a sign-in link'; }
   }
 }
 (async () => {
-  try { CFG = await j('/api/auth/config'); } catch {}
+  // The free server naps when nobody uses it and needs up to a minute to wake up: wait calmly instead of failing.
+  for (let i = 0, t0 = Date.now(); ; i++) {
+    try { CFG = await j('/api/auth/config'); break; } catch {
+      if (Date.now() - t0 > 4000) err('Waking up the server… this takes up to a minute the first time.');
+      if (Date.now() - t0 > 90000) { err("I can't reach the server right now. Please reload the page in a minute."); $('#go').disabled = true; return; }
+      await wait(Math.min(8000, 1500 * (i + 1)));
+    }
+  }
+  err('');
   if (CFG.googleLogin) { $('#google').hidden = false; $('#or').hidden = false; }
   if (CFG.mode === 'supabase') { try { await useSupabase(); } catch (e) { err(e.message); } }
   if (new URLSearchParams(location.search).has('used')) err('That sign-in link was already used. Enter your email and I will send a new one.');
@@ -110,13 +129,13 @@ $('#f').onsubmit = async (e) => {
   try {
     if (CFG.mode === 'supabase' && SB && CFG.magicLink !== 'server') {
       const { error } = await SB.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + '/login' + location.search } });
-      if (error) throw new Error(error.message);
+      if (error) throw new Error(friendly(error.message));
     } else {
       const r = await j('/api/auth/magic-link', { email });
       if (r.previewLink) { $('#preview').hidden = false; $('#preview-link').href = r.previewLink; }
     }
     $('#sent-to').textContent = email; $('#step-email').hidden = true; $('#step-sent').hidden = false;
-  } catch (e2) { err(e2.message); }
+  } catch (e2) { err(friendly(e2.message)); }
   finally { $('#go').disabled = false; $('#go').textContent = 'Email me a sign-in link'; }
 };
 $('#again').onclick = () => { $('#step-sent').hidden = true; $('#step-email').hidden = false; };

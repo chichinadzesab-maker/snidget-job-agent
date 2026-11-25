@@ -89,9 +89,17 @@ function send(res: http.ServerResponse, code: number, body: unknown, type = 'app
 const decode = (v: string) => { try { return decodeURIComponent(v); } catch { return ''; } }; // a broken cookie must not cause a 500
 const parseCookies = (h = '') => Object.fromEntries(h.split(';').map((p) => p.trim().split('=')).filter((x) => x.length >= 2).map(([k, ...v]) => [k, decode(v.join('='))]));
 
-/** Client IP for rate limits. On Fly.io the proxy sets Fly-Client-IP (clients cannot override it there). */
-const clientIp = (req: http.IncomingMessage) =>
-  String((process.env.FLY_APP_NAME && req.headers['fly-client-ip']) || req.socket.remoteAddress || '?');
+/** Client IP for rate limits. Only headers that the hosting proxy itself sets are trusted:
+ *  - Fly.io: Fly-Client-IP.
+ *  - Render (env RENDER=true): True-Client-IP, set by Render's Cloudflare edge. Verified on 2026-11-26: a client-sent
+ *    True-Client-IP is overwritten with the real address, while the first X-Forwarded-For entry can be forged.
+ *  CLIENT_IP_HEADER overrides the header name for other hosts. Without any of these, the socket address is used. */
+export function clientIp(req: http.IncomingMessage, env: NodeJS.ProcessEnv = process.env): string {
+  const name = env.CLIENT_IP_HEADER?.toLowerCase() || (env.FLY_APP_NAME ? 'fly-client-ip' : env.RENDER === 'true' ? 'true-client-ip' : '');
+  const v = name ? req.headers[name] : undefined;
+  const ip = (Array.isArray(v) ? v[0] : v)?.split(',')[0]?.trim();
+  return ip || req.socket.remoteAddress || '?';
+}
 
 /** Small in-memory sliding-window limiter (per process; enough for one API machine). */
 export function memoryLimiter(max: number, windowMs: number) {
@@ -295,15 +303,7 @@ export function createApp(d: AppDeps): http.RequestListener {
       try { return JSON.parse(raw || '{}'); } catch { throw new HttpError(400, 'Bad JSON'); }
     };
 
-    if (p === '/health') {
-      // Diagnostic for the proxy setup (which header carries the real visitor IP). Off unless DEBUG_IP_TOKEN is set.
-      const t = process.env.DEBUG_IP_TOKEN;
-      if (t && t.length >= 24 && url.searchParams.get('ip') === t) {
-        const hd = (k: string) => req.headers[k] ?? null;
-        return send(res, 200, { xff: hd('x-forwarded-for'), trueClientIp: hd('true-client-ip'), cfConnectingIp: hd('cf-connecting-ip'), xRealIp: hd('x-real-ip'), remote: req.socket.remoteAddress, used: clientIp(req) });
-      }
-      return send(res, 200, { ok: true, mode: cfg.mode });
-    }
+    if (p === '/health') return send(res, 200, { ok: true, mode: cfg.mode });
 
     // Paddle webhook: raw body first, signature before anything else.
     if (method === 'POST' && p === '/webhooks/paddle') {
