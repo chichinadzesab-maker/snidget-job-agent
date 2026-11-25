@@ -87,7 +87,7 @@ When paying users arrive: run the same code as one always-on process (`src/main.
 ---------------------------------------------------------------------------------------------------
 ## B. Put it online (Supabase + Fly.io), step by step
 
-You need: a credit card, a domain name (e.g. `snidget.app`), about 1-2 hours. Cost: Supabase Pro $25/month
+You need: a credit card, a domain name (e.g. `getsnidget.com`), about 1-2 hours. Cost: Supabase Pro $25/month
 (Free works for a private beta), Fly.io about $7/month, Anthropic pay-as-you-go.
 
 ### 1. Supabase (database, login, file storage)

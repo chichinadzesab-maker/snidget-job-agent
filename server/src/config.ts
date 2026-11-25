@@ -57,7 +57,7 @@ export interface Config {
   email: {
     provider: 'resend' | 'outbox' | 'none'; // none = production without RESEND_API_KEY (Supabase sends login emails, no digest)
     resendApiKey: string;
-    from: string; // e.g. "Snidget <hello@snidget.app>" (domain verified in Resend)
+    from: string; // e.g. "Snidget <hello@example.com>" (domain verified in Resend)
     brand: string;
     postalAddress: string; // CAN-SPAM: a valid physical postal address in every commercial email
     // Resend free plan: 100 emails/day and 3,000/month. Sign-in emails may use everything up to the hard limits;

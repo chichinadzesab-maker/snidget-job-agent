@@ -5,7 +5,7 @@ window.BRAND = {
   seller: '[SELLER NAME]',
   email: '[CONTACT EMAIL]',
   address: '[SELLER ADDRESS]',
-  domain: 'snidget.app'
+  domain: '' // set when the domain is bought
 };
 (function () {
   function run() {

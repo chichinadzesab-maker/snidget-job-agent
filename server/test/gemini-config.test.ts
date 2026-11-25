@@ -4,7 +4,7 @@ import { checkProduction, loadConfig } from '../src/config.ts';
 
 const base = {
   DATABASE_URL: 'postgres://x', SUPABASE_URL: 'https://p.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 's', SUPABASE_ANON_KEY: 'a',
-  SESSION_SECRET: 'x'.repeat(40), APP_URL: 'https://app.snidget.app',
+  SESSION_SECRET: 'x'.repeat(40), APP_URL: 'https://app.example.com',
 };
 const problems = (env: Record<string, string>) => { try { checkProduction(loadConfig(env as any, 'production')); return ''; } catch (e) { return (e as Error).message; } };
 
