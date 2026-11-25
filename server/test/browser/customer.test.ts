@@ -176,10 +176,9 @@ describe('customer journey', { timeout: 15 * 60_000 }, () => {
 
   step('settings: change a limit, save, reload, it stuck', async () => {
     await tab(page, 'settings');
-    await page.click('#settings-form details summary');
-    const goal = await page.waitForSelector('input[data-s="dailyGoal"]', { visible: true });
-    await goal!.evaluate((e) => (e as HTMLInputElement).select());
-    await goal!.type('42');
+    // Open "Exact limits" directly (a toggle click can be undone by timing), then type with the retrying helper.
+    await page.$eval('input[data-s="dailyGoal"]', (e) => { (e.closest('details') as HTMLDetailsElement).open = true; });
+    await fill(page, 'input[data-s="dailyGoal"]', '42');
     // A background refresh (e.g. a run finishing) must not wipe an unsaved edit.
     await page.evaluate(() => (window as any).refresh());
     assert.equal(await page.$eval('input[data-s="dailyGoal"]', (e) => (e as HTMLInputElement).value), '42', 'unsaved edit survived a refresh');
@@ -187,7 +186,6 @@ describe('customer journey', { timeout: 15 * 60_000 }, () => {
     await toastIs(page, /Settings saved/);
     await page.reload({ waitUntil: 'networkidle0' });
     await tab(page, 'settings');
-    await page.click('#settings-form details summary');
     assert.equal(await page.$eval('input[data-s="dailyGoal"]', (e) => (e as HTMLInputElement).value), '42');
     assert.deepEqual(problems, []);
   });
