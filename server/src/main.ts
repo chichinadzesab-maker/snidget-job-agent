@@ -6,6 +6,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { rowToJob } from '../../src/db.ts';
 import { getLLM } from '../../src/llm/index.ts';
 import { anthropic } from '../../src/llm/anthropic.ts';
+import { gemini } from '../../src/llm/gemini.ts';
 import { ALL_SOURCES } from '../../src/sources/index.ts';
 import { anthropicBackend, llmBackend } from './ai.ts';
 import { loadConfig, type Config } from './config.ts';
@@ -57,7 +58,10 @@ async function production() {
   const cfg = loadConfig(process.env, 'production');
   const pool = createPool(cfg.databaseUrl, cfg.dbPoolMax);
   const client = new Anthropic({ apiKey: cfg.ai.apiKey });
-  const ai = cfg.ai.batch ? anthropicBackend(client, cfg.ai.model) : llmBackend(anthropic(cfg.ai.model, client));
+  // Testing stage: free Gemini (normal calls). Product: Claude (Message Batches).
+  const mainLlm = () => (cfg.ai.provider === 'gemini' ? gemini(cfg.ai.model, cfg.ai.geminiApiKey) : anthropic(cfg.ai.model, client));
+  const ai = cfg.ai.provider === 'anthropic' && cfg.ai.batch ? anthropicBackend(client, cfg.ai.model) : llmBackend(mainLlm());
+  if (cfg.ai.provider === 'gemini') log('AI: Gemini free tier (testing only; switch AI_PROVIDER to anthropic before real customers)');
   const storage = supabaseStorage(cfg.supabase.url, cfg.supabase.serviceKey);
   const authAdmin = supabaseAuthAdmin(cfg.supabase.url, cfg.supabase.serviceKey);
   const sources = pickSources();
@@ -74,7 +78,7 @@ async function production() {
   const external = process.env.WORKER_MODE === 'external';
   if (external && cmd === 'worker') throw new Error('WORKER_MODE=external: the worker runs as cron jobs (fetch-once / tick-once), not as a process.');
   await run(cfg, pool, {
-    ai, storage, authAdmin, llm: () => anthropic(cfg.ai.model, client), gmailFor, mailer, backupStorage,
+    ai, storage, authAdmin, llm: mainLlm, gmailFor, mailer, backupStorage,
     api: cmd === 'all' || cmd === 'api', worker: !external && (cmd === 'all' || cmd === 'worker'),
     kick: external ? githubKick() : undefined,
   });

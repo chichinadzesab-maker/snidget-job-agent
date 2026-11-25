@@ -16,7 +16,9 @@ export interface Config {
   jwt: { mode: 'hs256' | 'jwks' | 'auto'; secret: string; jwksUrl: string; issuer: string; audience: string };
   sessionSecret: string;
   ai: {
-    provider: 'anthropic' | 'claude-cli' | 'mock';
+    provider: 'anthropic' | 'gemini' | 'claude-cli' | 'mock';
+    /** Google AI Studio key (provider gemini: free tier, for testing only; Google may use the data). */
+    geminiApiKey?: string;
     apiKey: string;
     model: string;
     batch: boolean; // Message Batches (50% cheaper) - production default
@@ -131,8 +133,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, mode: Mode = 'p
     ai: {
       provider: (env.AI_PROVIDER as Config['ai']['provider']) || 'anthropic',
       apiKey: env.ANTHROPIC_API_KEY ?? '',
-      model: env.AI_MODEL || 'claude-haiku-5-5',
-      batch: bool(env.AI_USE_BATCH, true),
+      geminiApiKey: env.GEMINI_API_KEY ?? '',
+      model: env.AI_MODEL || (env.AI_PROVIDER === 'gemini' ? 'gemini-2.5-flash' : 'claude-haiku-5-5'),
+      // Batches exist only for Anthropic; Gemini uses normal calls.
+      batch: env.AI_PROVIDER === 'gemini' ? false : bool(env.AI_USE_BATCH, true),
       chunkSize: int(env.AI_CHUNK_SIZE, 15),
       maxBatchRequests: int(env.AI_MAX_BATCH_REQUESTS, 5000),
       monthlyBudgetUsd: num(env.MONTHLY_AI_BUDGET_USD, 25),
@@ -204,8 +208,10 @@ export function checkProduction(cfg: Config) {
   if (!cfg.supabase.anonKey) missing.push('SUPABASE_ANON_KEY');
   if (cfg.sessionSecret.length < 32) missing.push('SESSION_SECRET (32+ characters)');
   if (cfg.jwt.mode === 'hs256' && !cfg.jwt.secret) missing.push('SUPABASE_JWT_SECRET');
-  if (cfg.ai.provider !== 'anthropic') missing.push('AI_PROVIDER must be "anthropic" in production');
-  if (!cfg.ai.apiKey) missing.push('ANTHROPIC_API_KEY');
+  // gemini = free testing stage only (switch to anthropic before real customers: Google may use free-tier data).
+  if (cfg.ai.provider !== 'anthropic' && cfg.ai.provider !== 'gemini') missing.push('AI_PROVIDER must be "anthropic" (or "gemini" while testing) in production');
+  if (cfg.ai.provider === 'anthropic' && !cfg.ai.apiKey) missing.push('ANTHROPIC_API_KEY');
+  if (cfg.ai.provider === 'gemini' && !cfg.ai.geminiApiKey) missing.push('GEMINI_API_KEY');
   if (!/^https:\/\//.test(cfg.appUrl)) missing.push('APP_URL (https://...)');
   if (cfg.gmail.enabled && (!cfg.gmail.clientId || !cfg.gmail.clientSecret || !cfg.gmail.keys.has(cfg.gmail.keyVersion))) {
     missing.push('GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET / GMAIL_TOKEN_KEY (needed because GMAIL_ENABLED=true)');

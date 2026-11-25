@@ -21,10 +21,10 @@ services:
         value: production
       - key: WORKER_MODE
         value: external
-      - key: AI_PROVIDER
-        value: anthropic
-      - key: AI_MODEL
-        value: claude-haiku-5-5
+      - key: AI_PROVIDER        # gemini = free testing stage; anthropic before real customers
+        value: gemini
+      - key: AI_MODEL           # empty = default for the provider
+        sync: false
       - key: PADDLE_ENV
         value: sandbox            # "production" when you go live (keys must match)
       - key: GMAIL_ENABLED
@@ -44,6 +44,8 @@ services:
       - key: SUPABASE_JWT_SECRET
         sync: false
       - key: ANTHROPIC_API_KEY    # the API reads CVs with it (upload); matching runs in GitHub Actions
+        sync: false
+      - key: GEMINI_API_KEY       # free testing stage (AI_PROVIDER=gemini)
         sync: false
       - key: RESEND_API_KEY
         sync: false
