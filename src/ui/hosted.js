@@ -150,7 +150,7 @@ const Hosted = {
       try {
         const r = await fetch('/api/account/export', { headers: { 'x-token': window.TOKEN }, credentials: 'same-origin' });
         if (!r.ok) throw new Error("I couldn't prepare the file. Please try again.");
-        const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = 'scoutly-my-data.json'; a.click();
+        const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = 'snidget-my-data.json'; a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 5000);
       } catch (e) { toast(e.message); }
     };

@@ -6,7 +6,7 @@
 # Paid fallback with no sleep: Fly.io 1 GB or Railway Hobby running `src/main.ts all` without WORKER_MODE.
 services:
   - type: web
-    name: scoutly-api
+    name: snidget-api
     runtime: node
     plan: free
     region: virginia            # next to Supabase us-east-1

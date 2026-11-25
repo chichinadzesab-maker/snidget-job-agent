@@ -59,7 +59,7 @@ export async function exportBackup(pool: Pool): Promise<{ data: Buffer; counts: 
 export function parseBackup(data: Buffer): { header: any; rows: Map<string, any[]> } {
   const lines = zlib.gunzipSync(data).toString('utf8').split('\n').filter(Boolean);
   const header = JSON.parse(lines[0]);
-  if (header.backup !== 1) throw new Error('Not a Scoutly backup file (version 1).');
+  if (header.backup !== 1) throw new Error('Not a Snidget backup file (version 1).');
   const rows = new Map<string, any[]>();
   for (let i = 1; i < lines.length; i++) {
     const { t, r } = JSON.parse(lines[i]);

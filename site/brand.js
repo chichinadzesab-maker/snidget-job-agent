@@ -1,11 +1,11 @@
 // ONE place to change the brand. Edit the values below.
 window.BRAND = {
-  name: 'Scoutly',
+  name: 'Snidget',
   tagline: 'Your AI job agent',
   seller: '[SELLER NAME]',
   email: '[CONTACT EMAIL]',
   address: '[SELLER ADDRESS]',
-  domain: 'scoutly.example'
+  domain: 'snidget.app'
 };
 (function () {
   function run() {

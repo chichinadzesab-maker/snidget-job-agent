@@ -23,13 +23,13 @@ function recordingMailer(fail = false): Mailer & { sent: EmailMessage[] } {
 test('Resend adapter: correct REST call, errors surface', async () => {
   const calls: any[] = [];
   const ok = (async (url: string, init: any) => { calls.push({ url, init }); return new Response(JSON.stringify({ id: 're_123' }), { status: 200 }); }) as unknown as typeof fetch;
-  const m = resendMailer('re_key', 'Scoutly <hi@mail.example.com>', ok);
+  const m = resendMailer('re_key', 'Snidget <hi@mail.example.com>', ok);
   assert.deepEqual(await m.send({ to: 'a@example.com', subject: 'S', html: '<b>h</b>', text: 't', headers: { 'List-Unsubscribe': '<https://x/u>' } }), { id: 're_123' });
   assert.equal(calls[0].url, 'https://api.resend.com/emails');
   assert.equal(calls[0].init.headers.Authorization, 'Bearer re_key');
   const body = JSON.parse(calls[0].init.body);
   assert.deepEqual(body.to, ['a@example.com']);
-  assert.equal(body.from, 'Scoutly <hi@mail.example.com>');
+  assert.equal(body.from, 'Snidget <hi@mail.example.com>');
   assert.equal(body.headers['List-Unsubscribe'], '<https://x/u>');
   const bad = (async () => new Response(JSON.stringify({ message: 'domain not verified' }), { status: 403 })) as unknown as typeof fetch;
   await assert.rejects(resendMailer('k', 'f@x.com', bad).send({ to: 'a@b.co', subject: 's', html: '', text: '' }), /403.*domain not verified/);

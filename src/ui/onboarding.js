@@ -105,7 +105,7 @@ async function startOnboarding(again = false) {
       return questions();
     }
   }
-  await say("Hi, I'm Scoutly, your job agent.", "Drop your CV here and I'll read it. It takes about 20 seconds.");
+  await say("Hi, I'm Snidget, your job agent.", "Drop your CV here and I'll read it. It takes about 20 seconds.");
   cvStep();
 }
 
@@ -359,7 +359,7 @@ async function hunt(start) {
     </div>
     <div style="display:flex;gap:12px;align-items:center;max-width:560px;margin:0 auto"><div class="prog"><span id="h-prog"></span></div><span class="mono mut" id="h-pct">0%</span></div>
     <div class="phases" id="h-phases" style="justify-content:center"></div>
-    <p class="hint" id="h-tip" style="margin-top:16px">You can close this page. I keep working while the Scoutly window is open.</p>
+    <p class="hint" id="h-tip" style="margin-top:16px">You can close this page. I keep working while the Snidget window is open.</p>
     <div id="h-done" style="margin-top:14px"></div>
     <details style="max-width:640px;margin:10px auto 0"><summary class="hint">Show the agent's log</summary><pre class="log mono" id="h-log"></pre></details>
   </div>`;

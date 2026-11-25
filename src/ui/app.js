@@ -1,7 +1,7 @@
-// Scoutly control panel: dashboard, jobs, profile, settings, Gmail & schedule.
+// Snidget control panel: dashboard, jobs, profile, settings, Gmail & schedule.
 // Talks to the local API in src/ui/server.ts (or the same endpoints in the hosted version).
 'use strict';
-const BRAND = 'Scoutly';
+const BRAND = 'Snidget';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -34,7 +34,7 @@ async function api(path, { method, json, body } = {}) {
   try {
     r = await fetch(path, { method: method || (json !== undefined || body ? 'POST' : 'GET'), headers, body: json !== undefined ? JSON.stringify(json) : body, credentials: 'same-origin' });
   } catch {
-    throw new Error("I can't reach the app right now. Is the Scoutly window still open? Then reload this page.");
+    throw new Error("I can't reach the app right now. Is the Snidget window still open? Then reload this page.");
   }
   const t = await r.text(); let d; try { d = JSON.parse(t); } catch { d = t; }
   if (r.status === 401 && (window.Hosted?.on || d?.login)) { window.Hosted?.signedOut(); throw new Error('Please sign in again.'); }

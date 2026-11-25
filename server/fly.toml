@@ -1,5 +1,5 @@
 # Fly.io app config. Change "app" to your own app name (fly launch suggests one).
-app = "scoutly-api"
+app = "snidget-api"
 primary_region = "iad"   # US East, next to Supabase us-east-1
 
 [build]

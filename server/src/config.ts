@@ -55,7 +55,7 @@ export interface Config {
   email: {
     provider: 'resend' | 'outbox' | 'none'; // none = production without RESEND_API_KEY (Supabase sends login emails, no digest)
     resendApiKey: string;
-    from: string; // e.g. "Scoutly <hello@mail.example.com>" (domain verified in Resend)
+    from: string; // e.g. "Snidget <hello@snidget.app>" (domain verified in Resend)
     brand: string;
     postalAddress: string; // CAN-SPAM: a valid physical postal address in every commercial email
     // Resend free plan: 100 emails/day and 3,000/month. Sign-in emails may use everything up to the hard limits;
@@ -169,7 +169,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, mode: Mode = 'p
       provider: env.RESEND_API_KEY ? 'resend' : mode === 'production' ? 'none' : 'outbox',
       resendApiKey: env.RESEND_API_KEY ?? '',
       from: env.EMAIL_FROM ?? '',
-      brand: env.BRAND_NAME || 'Scoutly',
+      brand: env.BRAND_NAME || 'Snidget',
       postalAddress: env.MAIL_POSTAL_ADDRESS || '[Company name, street address, city, state ZIP, USA: set MAIL_POSTAL_ADDRESS]',
       dailyCap: int(env.EMAIL_DAILY_CAP, 90),
       dailyHard: int(env.EMAIL_DAILY_HARD, 100),

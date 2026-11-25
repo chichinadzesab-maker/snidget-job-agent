@@ -1,4 +1,4 @@
-# Scoutly online server (hosted version)
+# Snidget online server (hosted version)
 
 This folder is the **online, multi-user version** of the job agent: one small server that
 1. shows the website and the app (the same screens as the local app),
@@ -87,7 +87,7 @@ When paying users arrive: run the same code as one always-on process (`src/main.
 ---------------------------------------------------------------------------------------------------
 ## B. Put it online (Supabase + Fly.io), step by step
 
-You need: a credit card, a domain name (e.g. `scoutly.com`), about 1-2 hours. Cost: Supabase Pro $25/month
+You need: a credit card, a domain name (e.g. `snidget.app`), about 1-2 hours. Cost: Supabase Pro $25/month
 (Free works for a private beta), Fly.io about $7/month, Anthropic pay-as-you-go.
 
 ### 1. Supabase (database, login, file storage)
@@ -112,7 +112,7 @@ You need: a credit card, a domain name (e.g. `scoutly.com`), about 1-2 hours. Co
 console.anthropic.com → API keys → create a key → `ANTHROPIC_API_KEY`. Set a monthly spend limit there.
 
 ### 3. Paddle (payments) — start in the **sandbox**
-1. sandbox-vendors.paddle.com → Catalog → Products: create "Scoutly Basic" and "Scoutly Pro" with monthly prices in USD.
+1. sandbox-vendors.paddle.com → Catalog → Products: create "Snidget Basic" and "Snidget Pro" with monthly prices in USD.
    Copy the price ids (`pri_...`) → `PADDLE_PRICE_IDS_BASIC`, `PADDLE_PRICE_IDS_PRO` (several ids comma separated, e.g. monthly,yearly).
 2. Developer tools → Authentication: create an **API key** (`PADDLE_API_KEY`) and a **client-side token** (`PADDLE_CLIENT_TOKEN`).
 3. Developer tools → Notifications → New destination: URL `https://app.<yourdomain>/webhooks/paddle`, events:

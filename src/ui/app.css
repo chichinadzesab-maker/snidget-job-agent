@@ -1,4 +1,4 @@
-/* Scoutly control panel. Dark first; light theme via [data-theme=light]. Tokens match site/style.css. */
+/* Snidget control panel. Dark first; light theme via [data-theme=light]. Tokens match site/style.css. */
 :root{
   --bg:#07080f;--bg2:#0d0f1c;--card:#121528;--card2:#171b33;--line:#262b4d;--line2:#323863;
   --text:#eceefb;--mut:#a3a9cc;--c1:#7c5cff;--c2:#22d3ee;--c3:#34d399;--warn:#fbbf24;--bad:#fb7185;

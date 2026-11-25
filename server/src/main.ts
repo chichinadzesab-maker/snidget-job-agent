@@ -192,7 +192,7 @@ async function preview() {
     mailer: outboxMailer(), backupStorage: localStorage(path.join(dir, 'backups')), api: true, worker: true, onStop: () => pg.close(),
   });
   await runApp();
-  console.log(`\n  Scoutly preview is running:  http://localhost:${cfg.port}\n  App: http://localhost:${cfg.port}/app  (log in with any email; the link is shown on screen)\n  Fake payments: buy a plan in the app; Manage billing opens a fake portal.
+  console.log(`\n  Snidget preview is running:  http://localhost:${cfg.port}\n  App: http://localhost:${cfg.port}/app  (log in with any email; the link is shown on screen)\n  Fake payments: buy a plan in the app; Manage billing opens a fake portal.
   Emails (sign-in links, daily digest) are not sent: see http://localhost:${cfg.port}/dev/outbox\n  Data is kept in server/.preview-data (delete the folder to start fresh). Ctrl+C stops.\n`);
   if (!process.argv.includes('--no-open')) openUrl(`http://localhost:${cfg.port}/login`);
 }
