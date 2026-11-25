@@ -453,10 +453,16 @@ export function createApp(d: AppDeps): http.RequestListener {
           const tok = String(url.searchParams.get('token') ?? '');
           if (preview && url.searchParams.get('format') === 'json') return send(res, 200, await finishMagic(tok, true));
           checkMagicToken(tok);
-          return send(res, 200, signInConfirmPage(tok), 'text/html', { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+          return send(res, 200, signInConfirmPage(tok), 'text/html', { 'Cache-Control': 'no-store', 'Referrer-Policy': 'same-origin' } /* same-origin, not no-referrer: no-referrer makes the button's POST carry Origin: null, which the login-CSRF check must refuse */);
         }
         case 'POST /api/auth/callback': {
           if (!serverLogin) throw new HttpError(404, 'Not found');
+          // Login CSRF: SameSite does not stop a cross-site form from SETTING a cookie, so an attacker could sign a victim into the
+          // attacker's own account (with the attacker's own valid link). Browsers send Origin on form POSTs: it must be us.
+          // "Us" = the official address, or the very host this request came to (same-origin; covers preview/test ports).
+          const origin = req.headers.origin;
+          const sameHost = (() => { try { return !!origin && origin !== 'null' && new URL(origin).host === req.headers.host; } catch { return false; } })();
+          if (origin !== undefined && origin !== new URL(cfg.appUrl).origin && !sameHost) throw new HttpError(403, 'Please open the sign-in link and press the button again.');
           const tok = new URLSearchParams((await readBody(req, MAX_JSON)).toString('utf8')).get('token') ?? '';
           const r = await finishMagic(tok, false);
           if (r === 'used') return send(res, 302, '', 'text/plain', { Location: '/login?used=1' });

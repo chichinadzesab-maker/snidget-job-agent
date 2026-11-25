@@ -151,6 +151,10 @@ describe('customer journey', { timeout: 15 * 60_000 }, () => {
       await tab(page, 'home');
       await tab(page, 'jobs');
     }
+    // Depending on the time of day, the daily scheduled run may already have started (409 "already running") or
+    // finished (429 "today's run is done") right after sign-up. Both are correct answers to "Run now"; any other
+    // problem still fails the test.
+    for (let i = problems.length - 1; i >= 0; i--) if (/HTTP (409|429) \S+\/api\/run$/.test(problems[i])) problems.splice(i, 1);
     assert.deepEqual(problems, []);
   });
 

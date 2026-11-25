@@ -189,7 +189,13 @@ test('email provider down: sign-in answers a friendly 502, the failure is logged
     const link = sent[0].text.match(/(http:\/\/\S+callback\S+)/)![1];
     const page = await api.call('GET', new URL(link).pathname + new URL(link).search);
     const tok = page.text.match(/name="token" value="([^"]+)"/)![1];
-    const res = await api.call('POST', '/api/auth/callback', { raw: 'token=' + encodeURIComponent(tok), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+    const form = { 'Content-Type': 'application/x-www-form-urlencoded' };
+    // login CSRF: a form posted from another site must not start a session (and must not burn the link)
+    for (const origin of ['https://evil.example', 'null']) {
+      const x = await api.call('POST', '/api/auth/callback', { raw: 'token=' + encodeURIComponent(tok), headers: { ...form, Origin: origin } });
+      assert.equal(x.status, 403);
+    }
+    const res = await api.call('POST', '/api/auth/callback', { raw: 'token=' + encodeURIComponent(tok), headers: { ...form, Origin: cfg.appUrl } });
     assert.equal(res.status, 302);
   } finally { await api.close(); }
 });
