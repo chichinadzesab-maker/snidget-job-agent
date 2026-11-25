@@ -1,8 +1,13 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{brand} — AI job agent that searches ~2,700 job sites for you</title>
-<meta name="description" content="An AI agent that scans about 2,700 job sites every day, matches roles to your CV and tells you which ones are worth your time.">
-<link rel="icon" href="favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="style.css"><script src="brand.js"></script>
+<title>Snidget — AI job agent that searches about 2,700 job sites for you</title>
+<meta name="description" content="An AI job agent for US job seekers. Snidget checks about 2,700 job sites every day, matches roles to your CV and explains why each job fits. Free plan available.">
+<link rel="canonical" href="https://snidget.online/">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Snidget"><meta property="og:title" content="Snidget — AI job agent that searches about 2,700 job sites for you"><meta property="og:description" content="An AI job agent for US job seekers. Snidget checks about 2,700 job sites every day, matches roles to your CV and explains why each job fits. Free plan available."><meta property="og:url" content="https://snidget.online/"><meta property="og:image" content="https://snidget.online/og.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Snidget, your AI job agent">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Snidget — AI job agent that searches about 2,700 job sites for you"><meta name="twitter:description" content="An AI job agent for US job seekers. Snidget checks about 2,700 job sites every day, matches roles to your CV and explains why each job fits. Free plan available."><meta name="twitter:image" content="https://snidget.online/og.png">
+<meta name="theme-color" content="#07080f">
+
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/style.css"><script src="/brand.js"></script>
 <style>
 .hero{padding:40px 0 70px;display:grid;gap:40px;grid-template-columns:1.1fr .9fr;align-items:center}
 @media(max-width:860px){.hero{grid-template-columns:1fr}}
@@ -26,25 +31,28 @@
 .price .amt{font-size:2.4rem;font-weight:800}.price ul{padding-left:18px;color:var(--mut)}
 .ph{font-size:.85rem;color:var(--warn)}
 details{border-bottom:1px solid var(--line);padding:14px 0}summary{cursor:pointer;font-weight:700}details p{color:var(--mut)}
-</style></head><body>
+summary{padding:4px 0}
+</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Snidget","url":"https://snidget.online/","applicationCategory":"BusinessApplication","operatingSystem":"Web","description":"An AI job agent that checks about 2,700 job sites every day, matches roles to your CV and explains why each job fits.","image":"https://snidget.online/og.png","offers":[{"@type":"Offer","name":"Free","price":"0","priceCurrency":"USD"},{"@type":"Offer","name":"Pro","price":"11.99","priceCurrency":"USD","description":"Per month, renews monthly until cancelled"},{"@type":"Offer","name":"Max","price":"23.99","priceCurrency":"USD","description":"Per month, renews monthly until cancelled"}],"publisher":{"@type":"Person","name":"Saba Tchitchinadze","address":{"@type":"PostalAddress","addressLocality":"Kutaisi","addressCountry":"GE"},"email":"hello@snidget.online"}}</script></head><body>
 <div class="wrap">
-<nav class="top"><a class="logo" href="index.html"><i></i><span data-brand>Snidget</span></a>
+<nav class="top"><a class="logo" href="/"><i></i><span data-brand>Snidget</span></a>
 <div class="links"><a class="hide-m" href="#how">How it works</a><a class="hide-m" href="#features">Features</a><a class="hide-m" href="#pricing">Pricing</a><a class="btn" href="/app" style="padding:9px 16px">Try it free</a></div></nav>
 
 <header class="hero">
 <div>
 <div class="eyebrow">AI job agent</div>
 <h1>Stop scrolling job boards. <span class="grad">Let your agent do it.</span></h1>
-<p class="lead">Every day, <span data-brand>Snidget</span> checks about <b>2,700 job sites</b> — company career pages, remote boards, government and tech boards — and tells you which jobs actually fit your CV.</p>
+<p class="lead">Every day, <span data-brand>Snidget</span> checks about <b>2,700 job sites</b> — company career pages, remote boards, government and tech boards — and tells you which ones are likely to fit your CV, and why.</p>
 <div class="cta"><a class="btn" href="/app">Upload your CV — it's free</a><a class="btn ghost" href="#how">See how it works</a></div>
-<small style="color:var(--mut)">No card needed for the Free plan. We can't promise you a job, only a much better search.</small>
+<small style="color:var(--mut)">No card needed for the Free plan. We can't promise you a job, only a faster, more focused search.</small>
 </div>
-<div class="term" role="img" aria-label="Animation: the agent scanning job sites">
+<div class="term" role="img" aria-label="Animated illustration of the agent scanning job sites. The numbers are for illustration only.">
 <div class="bar"><b></b><b></b><b></b></div>
 <div class="body mono">
 <div id="lines"></div>
 <div class="meter"><span id="meter"></span></div>
 <div class="stats"><div><strong>~2,700</strong><small>sites</small></div><div><strong id="cJobs">0</strong><small>jobs read</small></div><div><strong id="cFit" style="color:var(--c3)">0</strong><small>good fits</small></div></div>
+<div style="margin-top:12px;font-size:.75rem;color:var(--mut)">Animated example. Numbers are for illustration.</div>
 </div></div>
 </header>
 </div>
@@ -58,7 +66,7 @@ details{border-bottom:1px solid var(--line);padding:14px 0}summary{cursor:pointe
 </div></div></section>
 
 <section id="features"><div class="wrap">
-<h2>Why it finds more than you would</h2>
+<h2>Built to do the searching for you</h2>
 <div class="grid g3" style="margin-top:28px">
 <div class="card"><h3>~2,700 sites, one list</h3><p>Greenhouse, Lever and Ashby company boards, remote job boards, government and tech boards. All checked daily.</p></div>
 <div class="card"><h3>Matched to your CV</h3><p>AI reads each posting and compares it with your experience. It explains why it's a fit, or why it's only a maybe.</p></div>
@@ -85,21 +93,22 @@ details{border-bottom:1px solid var(--line);padding:14px 0}summary{cursor:pointe
 <div class="card price pop"><h3>Pro</h3><div class="amt">$11.99<small style="font-size:1rem;color:var(--mut)">/mo</small></div><ul><li>All ~2,700 sites</li><li>Full Good fits + Maybe list</li><li>Ready-to-send emails in Gmail, one click</li></ul><small style="display:block;color:var(--mut);margin-bottom:10px">Renews monthly until you cancel</small><a class="btn" href="/app">Choose Pro</a></div>
 <div class="card price"><h3>Max</h3><div class="amt">$23.99<small style="font-size:1rem;color:var(--mut)">/mo</small></div><ul><li>Everything in Pro</li><li>Higher daily limits</li><li>Gmail drafts and auto-send (coming soon)</li></ul><small style="display:block;color:var(--mut);margin-bottom:10px">Renews monthly until you cancel</small><a class="btn ghost" href="/app">Choose Max</a></div>
 </div>
-<p style="color:var(--mut);font-size:.9rem">Prices in USD per month, renewing monthly until you cancel; taxes may be added at checkout. Payments are handled by Paddle. 14-day refund: see the <a href="refund.html">refund policy</a>.</p>
+<p style="color:var(--mut);font-size:.9rem">Prices in USD per month, renewing monthly until you cancel; taxes may be added at checkout. Payments are handled by Paddle. 14-day refund: see the <a href="/refund.html">refund policy</a>.</p>
 </div></section>
 
 <section id="faq"><div class="wrap" style="max-width:780px">
 <h2>Questions</h2>
 <details><summary>Will it get me a job?</summary><p>No one can promise that. It saves you hours of searching and shows you more relevant openings. The rest is up to you and the market.</p></details>
 <details><summary>Does it send applications without asking?</summary><p>Only if you choose that. By default it just shows jobs; for email jobs it writes the email, and you open it in Gmail, check it and press Send yourself.</p></details>
-<details><summary>What happens to my CV?</summary><p>It is processed by a third-party AI service (Google Gemini during testing, Anthropic Claude at launch) to match jobs. We don't sell it. You can delete it any time. See the <a href="privacy.html">privacy policy</a>.</p></details>
+<details><summary>What happens to my CV?</summary><p>It is processed by a third-party AI service (Google Gemini during testing, Anthropic Claude at launch) to match jobs. We don't sell it. You can delete it any time. See the <a href="/privacy.html">privacy policy</a>.</p></details>
 <details><summary>Which countries does it cover?</summary><p>We start with the USA and add more regions over time. Many sources are global and remote.</p></details>
-<details><summary>Can I cancel?</summary><p>Yes, any time, and there is a 14-day refund. See <a href="refund.html">refunds</a>.</p></details>
+<details><summary>Can I cancel?</summary><p>Yes, any time, and there is a 14-day refund. See <a href="/refund.html">refunds</a>.</p></details>
 </div></section>
 
-<footer><div class="wrap"><a class="logo" href="index.html" style="margin-bottom:12px"><i></i><span data-brand>Snidget</span></a>
-<p><a href="terms.html">Terms</a><a href="privacy.html">Privacy</a><a href="refund.html">Refunds</a><a href="/app">Get started</a></p>
-<p>© <span data-seller>[SELLER NAME]</span> · <a data-mailto href="#">contact</a> · Job listings belong to their sites and employers.</p></div></footer>
+<footer><div class="wrap"><a class="logo" href="/" style="margin-bottom:12px"><i></i><span>Snidget</span></a>
+<p><a href="/terms.html">Terms</a><a href="/privacy.html">Privacy</a><a href="/refund.html">Refunds</a></p>
+<p>© 2026 Saba Tchitchinadze · Snidget · Kutaisi, Georgia · <a href="mailto:hello@snidget.online">hello@snidget.online</a></p>
+<p>Job listings belong to their sites and employers.</p></div></footer>
 
 <script>
 (function(){

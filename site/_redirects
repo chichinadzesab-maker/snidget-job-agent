@@ -1,6 +1,0 @@
-# Cloudflare Pages only (the app server ignores this file). The landing page lives on Cloudflare Pages; the app
-# lives on the API host. Change app.example.com in the lines below to your app address (the Render URL such as
-# snidget-api.onrender.com, or your own app.<domain>) - this is the one place to change.
-/app        https://app.example.com/app          302
-/app/*      https://app.example.com/app/:splat   302
-/login      https://app.example.com/login        302

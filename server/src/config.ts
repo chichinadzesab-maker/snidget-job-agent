@@ -10,6 +10,7 @@ export interface Config {
   host: string;
   port: number;
   appUrl: string; // public base URL, e.g. https://app.example.com (no trailing slash)
+  redirectOtherHosts?: boolean; // REDIRECT_OTHER_HOSTS=true: page visits on any other host (the old address) are sent to appUrl
   databaseUrl: string;
   dbPoolMax: number;
   supabase: { url: string; serviceKey: string; anonKey: string };
@@ -121,6 +122,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, mode: Mode = 'p
     host: env.HOST ?? (mode === 'production' ? '0.0.0.0' : '127.0.0.1'),
     port,
     appUrl: (env.APP_URL ?? `http://localhost:${port}`).replace(/\/$/, ''),
+    redirectOtherHosts: env.REDIRECT_OTHER_HOSTS === 'true',
     databaseUrl: env.DATABASE_URL ?? '',
     dbPoolMax: int(env.DB_POOL_MAX, 5),
     supabase: { url: supabaseUrl, serviceKey: env.SUPABASE_SERVICE_ROLE_KEY ?? '', anonKey: env.SUPABASE_ANON_KEY ?? '' },

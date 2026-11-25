@@ -98,6 +98,7 @@ test('account delete removes every row of the user in every table (and their CV 
     await pg.pool.query(`insert into public.prefilter_queue (user_id, job_id, score) values ($1,'del:2',3)`, [u]);
     await pg.pool.query(`insert into public.email_log (user_id, kind, to_email, provider, status) values ($1,'digest','x@example.com','outbox','outbox')`, [u]);
     await saveGmailConnection(pg.pool, cfg, u, 'g@gmail.com', 'tok');
+    await pg.pool.query(`insert into public.webhook_events (event_id, provider, event_type, payload, user_id) values ($1,'paddle','subscription.created','{}'::jsonb,$2)`, [`evt-${u}`, u]);
   }
   const storage = memStorage();
   await storage.put(`${uid}/cv.pdf`, Buffer.from('%PDF'), 'application/pdf');
@@ -109,7 +110,7 @@ test('account delete removes every row of the user in every table (and their CV 
 
   // every table in public with a user_id / id column referencing the user
   const tables = (await pg.pool.query(`select table_name, column_name from information_schema.columns
-     where table_schema = 'public' and column_name in ('user_id') and table_name not in ('webhook_events')
+     where table_schema = 'public' and column_name in ('user_id')
        and table_name in (select table_name from information_schema.tables where table_schema='public' and table_type='BASE TABLE')`)).rows;
   assert.ok(tables.length >= 14, `checked ${tables.length} tables`);
   for (const t of tables) {

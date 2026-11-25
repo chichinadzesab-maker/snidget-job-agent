@@ -3,8 +3,8 @@ window.BRAND = {
   name: 'Snidget',
   tagline: 'Your AI job agent',
   seller: 'Saba Tchitchinadze',
-  email: '[CONTACT EMAIL]',
-  address: '[SELLER ADDRESS]',
+  email: 'hello@snidget.online',
+  address: 'Kutaisi, Georgia',
   domain: 'snidget.online'
 };
 (function () {

@@ -1,7 +1,8 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Get started — {brand}</title>
-<link rel="stylesheet" href="style.css"><script src="brand.js"></script>
+<title>Get started — Snidget</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/style.css"><script src="/brand.js"></script>
 <style>
 .shell{display:grid;grid-template-columns:1fr 330px;gap:24px;padding:10px 0 60px;align-items:start}
 @media(max-width:860px){.shell{grid-template-columns:1fr}.side .card{position:static}}
@@ -32,7 +33,7 @@ input[type=text],input[type=time],input[type=file]{background:#0a0c1a;border:1px
 .skip{background:none;border:0;color:var(--mut);text-decoration:underline;cursor:pointer;font:inherit}
 </style></head><body>
 <div class="wrap">
-<nav class="top"><a class="logo" href="index.html"><i></i><span data-brand>Snidget</span></a><div class="links"><span class="pill">Prototype: nothing is saved or uploaded</span></div></nav>
+<nav class="top"><a class="logo" href="/"><i></i><span data-brand>Snidget</span></a><div class="links"><span class="pill">Prototype: nothing is saved or uploaded</span></div></nav>
 <div class="prog" aria-hidden="true"><span id="prog"></span></div>
 <div class="shell">
 <main class="chat" id="chat" aria-live="polite"></main>
@@ -161,4 +162,7 @@ async function hunt(){
  say("I'll keep looking every day. No promises about the market, but I won't get tired.");
 }
 start();
-</script></body></html>
+</script><footer><div class="wrap"><a class="logo" href="/" style="margin-bottom:12px"><i></i><span>Snidget</span></a>
+<p><a href="/terms.html">Terms</a><a href="/privacy.html">Privacy</a><a href="/refund.html">Refunds</a></p>
+<p>© 2026 Saba Tchitchinadze · Snidget · Kutaisi, Georgia · <a href="mailto:hello@snidget.online">hello@snidget.online</a></p></div></footer>
+</body></html>

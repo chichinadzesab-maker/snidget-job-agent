@@ -18,7 +18,7 @@ import type { AuthAdmin, Storage } from './storage.ts';
 import { checkUnsubscribe, loginEmail, sendEmail, type Mailer } from './email.ts';
 import { canSendLogin } from './budget.ts';
 import { regroupByScore } from '../../src/report.ts';
-import { outboxPage, unsubscribePage } from './pages.ts';
+import { outboxPage, signInConfirmPage, unsubscribePage } from './pages.ts';
 
 // HTTP API + pages. Same endpoints and JSON as the local src/ui/server.ts, but per logged-in user,
 // plus auth, billing, account export/delete. Contract: research_notes/night/api-contract.md.
@@ -42,7 +42,7 @@ const SITE_DIR = path.join(REPO_ROOT, 'site');
 const UI_DIR = path.join(REPO_ROOT, 'src', 'ui');
 const TYPES: Record<string, string> = {
   '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webp': 'image/webp', '.txt': 'text/plain', '.woff2': 'font/woff2',
+  '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webp': 'image/webp', '.txt': 'text/plain', '.xml': 'application/xml', '.woff2': 'font/woff2',
 };
 const SESSION_DAYS = 7;
 // Report / email pages show text that came from job sites: defense in depth, no script can ever run there.
@@ -63,6 +63,11 @@ const PAGE_CSP = [
 const PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=(), usb=(), serial=(), bluetooth=(), payment=(self "https://buy.paddle.com" "https://sandbox-buy.paddle.com")';
 const MAX_JSON = 1024 * 1024;
 const MAX_CV = 10 * 1024 * 1024;
+
+/** Where to go after sign-in: only paths inside /app (same rule as the login page); anything else is dropped. */
+export function safeNext(v: unknown): string | null {
+  return typeof v === 'string' && v.length <= 300 && /^\/app(\/|$|#|\?)/.test(v) && !/[\\\r\n]/.test(v) ? v : null;
+}
 
 class HttpError extends Error {
   status: number; extra: object;
@@ -293,6 +298,39 @@ export function createApp(d: AppDeps): http.RequestListener {
     res.end(fs.readFileSync(file));
   }
 
+  // ---------------------------------------------------------------- magic-link tokens
+  /** Checks signature and expiry; returns the signed payload. */
+  function checkMagicToken(tok: string) {
+    const [payload, sig] = tok.split('.');
+    if (!payload || !sig || !safeEqual(sig, hmacHex(cfg.sessionSecret, 'magic:' + payload))) throw new HttpError(400, 'This link is not valid.');
+    const t = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (t.x < Date.now()) throw new HttpError(400, 'This link has expired. Ask for a new one.');
+    return { payload, t };
+  }
+  /** Uses the link up (POST), or only makes a preview JSON token (jsonMode). The token itself is the secret. */
+  async function finishMagic(tok: string, jsonMode: boolean) {
+    const { payload, t } = checkMagicToken(tok);
+    const tokenHash = crypto.createHash('sha256').update(payload).digest('hex');
+    if (!jsonMode) {
+      await pool.query('delete from public.login_tokens_used where expires_at < now()');
+      const used = await pool.query(`insert into public.login_tokens_used (token_hash, expires_at) values ($1, to_timestamp($2 / 1000.0))
+                                     on conflict do nothing`, [tokenHash, t.x]);
+      if (!used.rowCount) return 'used' as const;
+    }
+    let uid: string;
+    try { uid = await d.authAdmin.ensureUser(t.e); }
+    catch (e) {
+      // Supabase hiccup: give the link back, so the person can click it again instead of needing a new email.
+      if (!jsonMode) await pool.query('delete from public.login_tokens_used where token_hash = $1', [tokenHash]);
+      throw e;
+    }
+    if (jsonMode) {
+      const now = Math.floor(Date.now() / 1000);
+      return { accessToken: signHs256({ sub: uid, email: t.e, aud: 'authenticated', role: 'authenticated', iat: now, exp: now + 3600 }, cfg.jwt.secret) };
+    }
+    return { uid, email: String(t.e), dest: safeNext(t.d) ?? '/app' };
+  }
+
   // ---------------------------------------------------------------- router
   async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
     const url = new URL(req.url ?? '/', 'http://x');
@@ -304,6 +342,12 @@ export function createApp(d: AppDeps): http.RequestListener {
     };
 
     if (p === '/health') return send(res, 200, { ok: true, mode: cfg.mode });
+
+    // Old address (e.g. the onrender.com host) -> the real domain, for page visits only. Never POSTs, API, webhooks, Gmail or unsubscribe.
+    if (cfg.redirectOtherHosts && (method === 'GET' || method === 'HEAD') && !/^\/(api|webhooks|gmail|unsubscribe)(\/|$)/.test(p)
+      && String(req.headers.host ?? '').toLowerCase() !== new URL(cfg.appUrl).host.toLowerCase()) {
+      return send(res, 308, '', 'text/plain', { Location: cfg.appUrl + (req.url ?? '/') });
+    }
 
     // Paddle webhook: raw body first, signature before anything else.
     if (method === 'POST' && p === '/webhooks/paddle') {
@@ -384,14 +428,14 @@ export function createApp(d: AppDeps): http.RequestListener {
             : { mode: 'supabase', magicLink: serverLogin ? 'server' : 'supabase', supabaseUrl: cfg.supabase.url, supabaseAnonKey: cfg.supabase.anonKey, googleLogin: cfg.googleLogin });
         case 'POST /api/auth/magic-link': {
           if (!serverLogin) throw new HttpError(400, 'Use Supabase login in the browser (signInWithOtp), then POST /api/auth/session.');
-          const { email } = await json();
+          const { email, next } = await json();
           const e = String(email ?? '').trim().toLowerCase();
           if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) || e.length > 200) throw new HttpError(400, 'Please enter a valid email.');
           if (!preview && !magicIpLimit(clientIp(req))) throw new HttpError(429, 'Too many sign-in links from this network. Please wait an hour.');
           // At most 5 links per address per hour (stops using us to spam someone's inbox).
           const recent = (await pool.query(`select count(*)::int n from public.email_log where kind = 'login' and lower(to_email) = $1 and created_at > now() - interval '1 hour'`, [e])).rows[0].n;
           if (recent >= 5) throw new HttpError(429, 'Too many sign-in links for this email. Please wait an hour, or use the newest link you got.');
-          const payload = Buffer.from(JSON.stringify({ e, x: Date.now() + 15 * 60_000, n: crypto.randomBytes(8).toString('hex') })).toString('base64url');
+          const payload = Buffer.from(JSON.stringify({ e, x: Date.now() + 15 * 60_000, n: crypto.randomBytes(8).toString('hex'), ...(safeNext(next) ? { d: safeNext(next) } : {}) })).toString('base64url');
           const link = `/api/auth/callback?token=${payload}.${hmacHex(cfg.sessionSecret, 'magic:' + payload)}`;
           if (d.mailer) {
             // Free email plan: sign-in emails may use the whole daily/monthly limit (digests stop earlier).
@@ -402,32 +446,20 @@ export function createApp(d: AppDeps): http.RequestListener {
           return send(res, 200, preview ? { ok: true, previewLink: link } : { ok: true });
         }
         case 'GET /api/auth/callback': {
+          // Only shows a button: email link scanners open links, so opening must not use the single-use token up.
           if (!serverLogin) throw new HttpError(404, 'Not found');
-          const [payload, sig] = String(url.searchParams.get('token') ?? '').split('.');
-          if (!payload || !sig || !safeEqual(sig, hmacHex(cfg.sessionSecret, 'magic:' + payload))) throw new HttpError(400, 'This link is not valid.');
-          const t = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
-          if (t.x < Date.now()) throw new HttpError(400, 'This link has expired. Ask for a new one.');
-          const json_ = url.searchParams.get('format') === 'json' && preview;
-          const tokenHash = crypto.createHash('sha256').update(payload).digest('hex');
-          if (!json_) {
-            // Single use (email scanners may open links too, but a used link only fails for the second opener).
-            await pool.query('delete from public.login_tokens_used where expires_at < now()');
-            const used = await pool.query(`insert into public.login_tokens_used (token_hash, expires_at) values ($1, to_timestamp($2 / 1000.0))
-                                           on conflict do nothing`, [tokenHash, t.x]);
-            if (!used.rowCount) return send(res, 302, '', 'text/plain', { Location: '/login?used=1' });
-          }
-          let uid: string;
-          try { uid = await d.authAdmin.ensureUser(t.e); }
-          catch (e) {
-            // Supabase hiccup: give the link back, so the person can click it again instead of needing a new email.
-            if (!json_) await pool.query('delete from public.login_tokens_used where token_hash = $1', [tokenHash]);
-            throw e;
-          }
-          if (url.searchParams.get('format') === 'json' && preview) {
-            const now = Math.floor(Date.now() / 1000);
-            return send(res, 200, { accessToken: signHs256({ sub: uid, email: t.e, aud: 'authenticated', role: 'authenticated', iat: now, exp: now + 3600 }, cfg.jwt.secret) });
-          }
-          return send(res, 302, '', 'text/plain', { Location: '/app', 'Set-Cookie': cookie(signSession(uid, t.e), SESSION_DAYS * 86400) });
+          const tok = String(url.searchParams.get('token') ?? '');
+          if (preview && url.searchParams.get('format') === 'json') return send(res, 200, await finishMagic(tok, true));
+          checkMagicToken(tok);
+          return send(res, 200, signInConfirmPage(tok), 'text/html', { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+        }
+        case 'POST /api/auth/callback': {
+          if (!serverLogin) throw new HttpError(404, 'Not found');
+          const tok = new URLSearchParams((await readBody(req, MAX_JSON)).toString('utf8')).get('token') ?? '';
+          const r = await finishMagic(tok, false);
+          if (r === 'used') return send(res, 302, '', 'text/plain', { Location: '/login?used=1' });
+          if ('accessToken' in r) throw new HttpError(500, 'Unexpected sign-in state');
+          return send(res, 302, '', 'text/plain', { Location: r.dest, 'Set-Cookie': cookie(signSession(r.uid, r.email), SESSION_DAYS * 86400) });
         }
         case 'POST /api/auth/session': {
           const { accessToken } = await json();
@@ -687,6 +719,9 @@ export async function deleteAccount(d: Pick<AppDeps, 'pool' | 'cfg' | 'storage' 
   // Login emails were logged by address (before the account existed): remove those too.
   const email = (await d.pool.query('select email from auth.users where id = $1', [uid])).rows[0]?.email;
   if (email) await d.pool.query('delete from public.email_log where lower(to_email) = lower($1)', [email]);
+  // Payment events have no foreign key (they can arrive before the user is known). Paddle, the merchant of record,
+  // keeps the billing records, so our copies go too.
+  await d.pool.query('delete from public.webhook_events where user_id = $1', [uid]);
   await d.authAdmin.deleteUser(uid);
 }
 

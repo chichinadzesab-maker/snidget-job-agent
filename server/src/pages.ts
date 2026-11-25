@@ -81,6 +81,12 @@ export function unsubscribePage(state: 'ask' | 'done' | 'bad', uid: string, toke
 <form method="post" action="${esc(action)}"><input type="hidden" name="List-Unsubscribe" value="One-Click"><div class="row"><button class="btn" type="submit">Yes, unsubscribe</button><a class="btn ghost" href="/app">Keep it</a></div></form>`);
 }
 
+/** Magic-link landing page: opening the link only shows this (email scanners open links); the button POSTs the token to sign in. */
+export function signInConfirmPage(token: string): string {
+  return shell('Sign in to Snidget', `<h2>Ready to sign in?</h2><p>Tap the button to finish signing in to Snidget on this device.</p>
+<form method="post" action="/api/auth/callback"><input type="hidden" name="token" value="${esc(token)}"><div class="row"><button class="btn" type="submit">Sign in to Snidget</button></div></form>`);
+}
+
 /** PREVIEW ONLY: list of every email the server would have sent. */
 export function outboxPage(rows: Array<{ id: number; kind: string; to_email: string; subject: string; status: string; error: string | null; headers: any; text_body: string | null; created_at: Date }>): string {
   const items = rows.map((r) => `<tr><td>${esc(new Date(r.created_at).toLocaleString())}</td><td>${esc(r.kind)}</td><td>${esc(r.to_email)}</td>

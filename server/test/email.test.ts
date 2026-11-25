@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import { after, before, test } from 'node:test';
 import { maybeSendDigest } from '../src/digest.ts';
 import { checkUnsubscribe, outboxMailer, resendMailer, unsubscribeToken, type EmailMessage, type Mailer } from '../src/email.ts';
@@ -14,6 +15,20 @@ before(async () => { pg = await startLocalPg(); });
 after(async () => { await pg.close(); });
 
 const token = (uid: string, email: string) => signHs256({ sub: uid, email, aud: 'authenticated', role: 'authenticated', exp: Math.floor(Date.now() / 1000) + 600 }, TEST_JWT_SECRET);
+
+/** Clicks a sign-in link like a browser: GET shows the button page, the button POSTs the token. */
+function clickButton(api: { call: (m: string, p: string, o?: any) => Promise<any> }, page: string) {
+  const tok = page.match(/name="token" value="([^"]+)"/)![1];
+  return api.call('POST', '/api/auth/callback', { raw: 'token=' + encodeURIComponent(tok), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+}
+
+/** A request with a chosen Host header (fetch cannot change it). */
+function viaHost(base: string, method: string, p: string, host: string): Promise<{ status: number; location: string | undefined }> {
+  return new Promise((resolve, reject) => {
+    const r = http.request(base + p, { method, headers: { Host: host } }, (res) => { res.resume(); resolve({ status: res.statusCode!, location: res.headers.location }); });
+    r.on('error', reject); r.end();
+  });
+}
 
 /** A mailer that records what it was asked to send (pretends to be Resend). */
 function recordingMailer(fail = false): Mailer & { sent: EmailMessage[] } {
@@ -47,11 +62,16 @@ test('preview: sign-in link goes to the outbox, works once, /dev/outbox lists it
     assert.equal(log.length, 1);
     assert.equal(log[0].status, 'outbox');
     assert.ok(log[0].html.includes(r.json.previewLink.replaceAll('&', '&amp;')), 'outbox keeps the email with the link');
-    const first = await api.call('GET', r.json.previewLink);
+    const open = await api.call('GET', r.json.previewLink);
+    assert.equal(open.status, 200, 'opening the link only shows the sign-in button');
+    assert.ok(open.text.includes('Sign in to Snidget'));
+    assert.equal(open.headers.get('set-cookie'), null);
+    assert.equal((await api.call('GET', r.json.previewLink)).status, 200, 'a scanner opening it again does not use it up');
+    const first = await clickButton(api, open.text);
     assert.equal(first.status, 302);
     assert.equal(first.headers.get('location'), '/app');
     assert.match(first.headers.get('set-cookie') ?? '', /^sid=/);
-    const second = await api.call('GET', r.json.previewLink);
+    const second = await clickButton(api, open.text);
     assert.equal(second.headers.get('location'), '/login?used=1', 'a link works only once');
     const page = await api.call('GET', '/dev/outbox');
     assert.equal(page.status, 200);
@@ -72,7 +92,9 @@ test('production: server sends the sign-in email through the provider; rate limi
     assert.equal(r.json.previewLink, undefined, 'link only by email in production');
     assert.equal(mailer.sent.length, 1);
     const link = mailer.sent[0].text.match(/(http:\/\/\S+callback\S+)/)![1];
-    const res = await api.call('GET', new URL(link).pathname + new URL(link).search);
+    const page = await api.call('GET', new URL(link).pathname + new URL(link).search);
+    assert.equal(page.status, 200);
+    const res = await clickButton(api, page.text);
     assert.equal(res.status, 302);
     assert.equal(res.headers.get('location'), '/app');
     assert.equal((await pg.pool.query(`select count(*)::int n from auth.users where email = 'newperson@example.com'`)).rows[0].n, 1, 'login created');
@@ -187,10 +209,51 @@ test('sign-in link is not used up when creating the login fails (it can be click
   const api = await startApi(pg, cfg, { mailer: outboxMailer(), authAdmin });
   try {
     const r = await api.call('POST', '/api/auth/magic-link', { body: { email: 'retry@example.com' } });
-    assert.equal((await api.call('GET', r.json.previewLink)).status, 500);
+    const pg1 = await api.call('GET', r.json.previewLink);
+    assert.equal((await clickButton(api, pg1.text)).status, 500);
     fail = false;
-    const again = await api.call('GET', r.json.previewLink);
+    const again = await clickButton(api, pg1.text);
     assert.equal(again.status, 302);
     assert.equal(again.headers.get('location'), '/app', 'second click works, link was not burned');
   } finally { await api.close(); }
+});
+
+test('sign-in link: bad/expired token refused on GET and POST; next destination only for /app paths', async () => {
+  const cfg = testConfig({ mode: 'preview' });
+  const api = await startApi(pg, cfg, { mailer: outboxMailer() });
+  try {
+    assert.equal((await api.call('GET', '/api/auth/callback?token=abc.def')).status, 400);
+    const bad = await api.call('POST', '/api/auth/callback', { raw: 'token=abc.def', headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+    assert.equal(bad.status, 400);
+    assert.equal(bad.headers.get('set-cookie'), null);
+    for (const [next, want] of [['/app#settings', '/app#settings'], ['/app?gmail=1', '/app?gmail=1'], ['/app', '/app'], ['https://evil.example', '/app'], ['//evil.example', '/app'], ['/application', '/app'], ['/app/a%5Cb'.replace('%5C', '\\'), '/app'], [undefined, '/app']] as const) {
+      const r = await api.call('POST', '/api/auth/magic-link', { body: { email: `next${Math.random().toString(36).slice(2)}@example.com`, next } });
+      const page = await api.call('GET', r.json.previewLink);
+      const res = await clickButton(api, page.text);
+      assert.equal(res.headers.get('location'), want, String(next));
+    }
+  } finally { await api.close(); }
+});
+
+test('old host redirect: page GETs go to the domain; POST, /health, /api, webhooks, gmail, unsubscribe stay; off by default', async () => {
+  const cfg = testConfig({ mode: 'preview' });
+  cfg.appUrl = 'https://snidget.example';
+  cfg.redirectOtherHosts = true;
+  const api = await startApi(pg, cfg);
+  try {
+    const old = 'old.example.com';
+    const r = await viaHost(api.base, 'GET', '/login?next=%2Fapp%23x', old);
+    assert.equal(r.status, 308);
+    assert.equal(r.location, 'https://snidget.example/login?next=%2Fapp%23x');
+    assert.equal((await viaHost(api.base, 'GET', '/', old)).location, 'https://snidget.example/');
+    assert.equal((await viaHost(api.base, 'HEAD', '/privacy.html', old)).status, 308);
+    for (const p of ['/health', '/api/auth/config', '/webhooks/paddle', '/gmail/callback', '/unsubscribe?u=1&t=2']) {
+      assert.notEqual((await viaHost(api.base, 'GET', p, old)).status, 308, p);
+    }
+    for (const p of ['/api/auth/magic-link', '/login', '/unsubscribe?u=1&t=2']) assert.notEqual((await viaHost(api.base, 'POST', p, old)).status, 308, 'never a POST');
+    assert.equal((await viaHost(api.base, 'GET', '/login', 'snidget.example')).status, 200, 'the real host is not redirected');
+  } finally { await api.close(); }
+  cfg.redirectOtherHosts = false;
+  const api2 = await startApi(pg, cfg);
+  try { assert.equal((await viaHost(api2.base, 'GET', '/login', 'old.example.com')).status, 200, 'off unless REDIRECT_OTHER_HOSTS=true'); } finally { await api2.close(); }
 });

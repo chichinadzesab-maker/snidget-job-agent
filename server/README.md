@@ -37,7 +37,7 @@ Chosen in `research_notes/free-stack.md`; numbers in `research_notes/free-tier.m
 | Database, login, CV files | **Supabase Free** | 500 MB database, 1 GB Storage, pauses after 7 days without activity, no backups | jobs stored small (~1.4 KB each), daily purge, `DB_BUDGET_MB=400` guard, weekly backup; the hourly job keeps it active |
 | Daily job download + worker | **GitHub Actions** (private repo) | ~2,000 minutes/month, a job may run 6 h | `fetch-once` daily (~1.5 min), `tick-once` hourly (seconds of work + ~30 s setup), hard time limits |
 | API + app pages | **Render free** web service | 512 MB RAM, sleeps after 15 min, ~1 min to wake up | API only (~100 MB measured), no background work (`WORKER_MODE=external`) |
-| Landing page | **Cloudflare Pages** | none that matters | `site/` as is; `site/_redirects` sends /app and /login to the app |
+| Landing page + domain | **Render** serves `site/` itself at `https://snidget.online`; **Cloudflare** is DNS only | none that matters | the server answers `/`, `/app`, `/login` and the legal pages; with `REDIRECT_OTHER_HOSTS=true` the old `*.onrender.com` address redirects page visits to `APP_URL` |
 | Email | **Resend free** | 100/day, 3,000/month | sign-in emails first; daily emails stop at `EMAIL_DAILY_CAP` (90) minus 15 and wait |
 | AI | Anthropic (pay as you go) | your money | `MONTHLY_AI_BUDGET_USD` (default 25): AI matching pauses, users see "taking a short break" |
 | Payments | **Paddle sandbox**, then live | - | nothing to pay until you sell |
@@ -72,8 +72,9 @@ Storage (CV PDFs use the rest: ~200 KB each). Restore: `node scripts/restore-bac
 6. **Render**: New → Blueprint → this repository (`render.yaml`). Fill the values it asks for (same as step 5, plus the
    `PADDLE_*` ones). Open `https://<name>.onrender.com/health` → `{"ok":true}`. Optional: `GITHUB_REPO` + `GITHUB_DISPATCH_TOKEN`
    (fine-grained token, only this repository, "Actions: read and write") so "Run now" starts the worker at once instead of within the hour.
-7. **Cloudflare Pages**: Create → Pages → connect the GitHub repository, build command empty, output folder `site`.
-   Edit `site/_redirects`: replace `app.example.com` with your Render address (or your app domain). Add your domain.
+7. **Domain**: Render → your service → Settings → Custom Domains → add `snidget.online`. In Cloudflare DNS add the records Render shows,
+   set to **DNS only** (grey cloud, no proxy). Set `APP_URL=https://snidget.online` and `REDIRECT_OTHER_HOSTS=true` on Render.
+   In Resend, verify the domain (add its DNS records the same way, DNS only). The landing page needs nothing else: Render serves `site/`.
 8. **Paddle sandbox**: as in section B step 3, webhook URL `https://<render address>/webhooks/paddle`. Paddle retries when the
    free server is asleep; each event is applied once. Go live later (business verification takes days).
 9. Once a month: Supabase → Database size (or the `Maintenance done: database … MB` line in the daily-fetch log);

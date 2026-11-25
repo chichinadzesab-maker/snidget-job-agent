@@ -131,7 +131,7 @@ $('#f').onsubmit = async (e) => {
       const { error } = await SB.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + '/login' + location.search } });
       if (error) throw new Error(friendly(error.message));
     } else {
-      const r = await j('/api/auth/magic-link', { email });
+      const r = await j('/api/auth/magic-link', { email, next: new URLSearchParams(location.search).get('next') });
       if (r.previewLink) { $('#preview').hidden = false; $('#preview-link').href = r.previewLink; }
     }
     $('#sent-to').textContent = email; $('#step-email').hidden = true; $('#step-sent').hidden = false;
