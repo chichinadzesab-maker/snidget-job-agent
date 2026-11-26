@@ -1,0 +1,17 @@
+GSAP 3.15.1 (gsap.min.js, ScrollTrigger.min.js)
+Copyright GreenSock / Webflow. All rights reserved.
+
+Licensed under the GSAP Standard "No Charge" License
+Full text: https://gsap.com/standard-license  (effective 30 April 2025, last modified 30 May 2025)
+
+Summary of the terms that matter for Snidget (read the full text before shipping):
+- Free to use on any website, web app or digital interface, including commercial products
+  and SaaS. Formerly paid plugins (SplitText, MorphSVG, ...) are covered too.
+- NOT allowed without Webflow's written consent: using GSAP inside a no-code visual
+  animation builder that competes with Webflow's animation tools. (Snidget is a job agent,
+  not an animation builder, so this does not apply.)
+- Do not remove or alter the copyright notices at the top of the .min.js files.
+- Do not reverse engineer GSAP to build a competing product.
+- Webflow keeps all IP; the licence can end if its terms are broken.
+
+Source of these files: npm package gsap@3.15.1 (dist/), copied unmodified.

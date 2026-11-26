@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Snidget · Paper Trail</title>
+<meta name="description" content="Prototype B: your CV folds itself into a paper scout and flies over a paper landscape of job sites.">
+<link rel="stylesheet" href="b.css">
+</head>
+<body>
+<header class="nav">
+  <a class="brand" href="#top"><span class="brand-mark" data-char></span>Snidget</a>
+  <nav class="links"><a href="#how">How it works</a><a href="#pricing">Pricing</a></nav>
+  <div class="nav-r">
+    <button class="icon-btn" id="themeBtn" aria-label="Switch to dark theme" title="Theme"><span aria-hidden="true">◐</span></button>
+    <button class="icon-btn" id="motionBtn" aria-pressed="false" title="Pause motion" aria-label="Pause motion"><span aria-hidden="true">❚❚</span></button>
+    <button class="btn sm" data-upload>Upload your CV</button>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero" id="hero">
+    <div class="hero-copy">
+      <p class="kicker">An AI job agent · 2,700 sites, every morning</p>
+      <h1>Fold your CV<br>into a <em>scout.</em></h1>
+      <p class="lede">It flies out to the job sites every morning and comes back with the few roles that fit, each with one honest sentence on why.</p>
+      <div class="cta-row"><button class="btn" data-upload>Upload your CV</button><a class="link" href="#flight">Watch it fly <span aria-hidden="true">↓</span></a></div>
+    </div>
+    <div class="sheet-wrap" id="sheetWrap">
+      <article class="sheet" id="sheet" aria-label="Example CV">
+        <div class="sheet-tint"></div>
+        <div class="sheet-body">
+          <header><h3>Alex Morgan</h3><p>Product Designer · Brooklyn, NY</p></header>
+          <div class="sec"><b>Experience</b>
+            <p><strong>Senior Designer</strong>, Fieldnote · 2021–now<br>Led the design system used by 40 engineers. Cut onboarding drop-off by a third.</p>
+            <p><strong>Designer</strong>, Harbor Bank · 2018–21<br>Shipped the mobile app redesign to 2M customers.</p></div>
+          <div class="sec"><b>Skills</b><p>Figma · Design systems · Prototyping · Research · Accessibility</p></div>
+          <div class="sec"><b>Education</b><p>BFA, Parsons School of Design</p></div>
+        </div>
+        <div class="ear"></div>
+      </article>
+      <p class="sheet-note">Example CV</p>
+    </div>
+    <p class="fold-cap" id="foldCap" aria-hidden="true"></p>
+  </section>
+
+  <section class="flight" id="flight" aria-label="The flight">
+    <div class="stage" id="stage">
+      <div class="margin-note"><span class="num" id="count">0</span><span>of 2,700 sites read this morning</span></div>
+      <div class="layers" id="layers" aria-hidden="true"></div>
+      <svg class="trail" id="trail" aria-hidden="true"><path id="trailPath"/></svg>
+      <div class="tray" id="tray" aria-hidden="true"></div>
+      <p class="flight-cap" id="flightCap">Over the sites it goes…</p>
+    </div>
+  </section>
+
+  <section class="try" id="try">
+    <p class="label">Try it · example only</p>
+    <form class="mad" id="tryForm" autocomplete="off">
+      <span>I'm looking for</span>
+      <input id="tryTitle" placeholder="product designer" aria-label="Job title" maxlength="40" size="14">
+      <span>jobs</span>
+      <select id="tryWhere" aria-label="Where"><option>working remotely</option><option>in New York</option><option>in Austin</option><option>anywhere in the US</option></select><span>.</span>
+      <button class="btn" type="submit">Send the scout</button>
+    </form>
+    <div class="try-out" id="tryOut" aria-live="polite"></div>
+    <p class="fine" id="tryFine" hidden>Demo data, made up on this page. No AI was called and nothing was searched. The real scout reads your CV first.</p>
+  </section>
+
+  <section class="how" id="how">
+    <p class="label">How it works</p>
+    <div class="how-grid">
+      <h2>Less searching.<br><em>More deciding.</em></h2>
+      <ol class="steps">
+        <li><span class="n">i.</span><div><h3>Give it your CV</h3><p>A PDF or Word file. Nothing else to fill in.</p></div></li>
+        <li><span class="n">ii.</span><div><h3>It reads 2,700 sites</h3><p>Every morning. Only new postings, never the same job twice.</p></div></li>
+        <li><span class="n">iii.</span><div><h3>You read the why</h3><p>Each match explains itself in one sentence. Open the email draft, send, done.</p></div></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="pricing" id="pricing">
+    <p class="label">Pricing</p>
+    <h2>Start free. <em>Stay if it helps.</em></h2>
+    <div class="plans" id="plans"></div>
+    <p class="fine">Prices in USD. Paid plans renew monthly until you cancel. Nobody can honestly promise you a job; we promise a faster, more focused search.</p>
+  </section>
+
+  <section class="final" id="final">
+    <h2>Drop your CV<br><em>anywhere on this page.</em></h2>
+    <button class="drop" id="dropzone" data-upload><span>or click to choose a file</span></button>
+    <p class="fine">Prototype: nothing is uploaded. The file never leaves this page.</p>
+  </section>
+  <footer class="foot">Snidget · design prototype B · Paper Trail</footer>
+</main>
+
+<div class="scout" id="scout" title="Hi!"><div class="scout-in" data-char></div><div class="carry" id="carry"></div></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<input type="file" id="file" accept=".pdf,.doc,.docx,.txt" hidden>
+
+<script src="../vendor/gsap.min.js"></script>
+<script src="../vendor/ScrollTrigger.min.js"></script>
+<script src="../shared/character.js"></script>
+<script src="../shared/data.js"></script>
+<script src="b.js"></script>
+</body>
+</html>

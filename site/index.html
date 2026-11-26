@@ -1,146 +1,114 @@
 <!doctype html>
-<html lang="en" class="auto-theme"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Snidget — AI job agent that searches about 2,700 job sites for you</title>
 <meta name="description" content="An AI job agent for US job seekers. Snidget checks about 2,700 job sites every day, matches roles to your CV and explains why each job fits. Free plan available.">
 <link rel="canonical" href="https://snidget.online/">
 <meta property="og:type" content="website"><meta property="og:site_name" content="Snidget"><meta property="og:title" content="Snidget — AI job agent that searches about 2,700 job sites for you"><meta property="og:description" content="An AI job agent for US job seekers. Snidget checks about 2,700 job sites every day, matches roles to your CV and explains why each job fits. Free plan available."><meta property="og:url" content="https://snidget.online/"><meta property="og:image" content="https://snidget.online/og.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Snidget, your AI job agent">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Snidget — AI job agent that searches about 2,700 job sites for you"><meta name="twitter:description" content="An AI job agent for US job seekers. Snidget checks about 2,700 job sites every day, matches roles to your CV and explains why each job fits. Free plan available."><meta name="twitter:image" content="https://snidget.online/og.png">
-<meta name="theme-color" content="#08090e" media="(prefers-color-scheme: dark)"><meta name="theme-color" content="#f7f7fa" media="(prefers-color-scheme: light)"><meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#05060a"><meta name="color-scheme" content="dark">
 
-<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/app/ui/tokens.css"><link rel="stylesheet" href="/style.css"><script src="/brand.js"></script>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/app/ui/tokens.css"><link rel="stylesheet" href="/landing.css"><script src="/brand.js"></script>
 
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Snidget","url":"https://snidget.online/","applicationCategory":"BusinessApplication","operatingSystem":"Web","description":"An AI job agent that checks about 2,700 job sites every day, matches roles to your CV and explains why each job fits.","image":"https://snidget.online/og.png","offers":[{"@type":"Offer","name":"Free","price":"0","priceCurrency":"USD"},{"@type":"Offer","name":"Pro","price":"11.99","priceCurrency":"USD","description":"Per month, renews monthly until cancelled"},{"@type":"Offer","name":"Max","price":"23.99","priceCurrency":"USD","description":"Per month, renews monthly until cancelled"}],"publisher":{"@type":"Person","name":"Saba Tchitchinadze","address":{"@type":"PostalAddress","addressLocality":"Kutaisi","addressCountry":"GE"},"email":"hello@snidget.online"}}</script></head>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Snidget","url":"https://snidget.online/","applicationCategory":"BusinessApplication","operatingSystem":"Web","description":"An AI job agent that checks about 2,700 job sites every day, matches roles to your CV and explains why each job fits.","image":"https://snidget.online/og.png","offers":[{"@type":"Offer","name":"Free","price":"0","priceCurrency":"USD"},{"@type":"Offer","name":"Pro","price":"11.99","priceCurrency":"USD","description":"Per month, renews monthly until cancelled"},{"@type":"Offer","name":"Max","price":"23.99","priceCurrency":"USD","description":"Per month, renews monthly until cancelled"}],"publisher":{"@type":"Person","name":"Saba Tchitchinadze","address":{"@type":"PostalAddress","addressLocality":"Kutaisi","addressCountry":"GE"},"email":"hello@snidget.online"}}</script><script src="/app/ui/a.js" defer></script></head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></symbol>
-  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></symbol>
-  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 010 10h-3"/></symbol>
-  <symbol id="i-card" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></symbol>
-</svg>
-<div class="navbar"><div class="wrap">
-<nav class="top" aria-label="Main"><a class="logo" href="/"><i></i><span data-brand>Snidget</span></a>
-<div class="links"><a class="hide-m" href="#how">How it works</a><a class="hide-m" href="#features">Features</a><a class="hide-m" href="#pricing">Pricing</a><a class="hide-m" href="/help.html">Help</a><a class="hide-m" href="/login">Sign in</a><a class="btn sm" href="/app">Try it free</a></div></nav>
-</div></div>
+<canvas id="sky" aria-hidden="true"></canvas>
+<div id="veil" aria-hidden="true"></div>
 
-<div class="wrap">
-<header class="hero">
-<div>
-<div class="label">AI job agent · for US job seekers</div>
-<h1>Stop scrolling job boards. <span class="soft">Let your scout do it.</span></h1>
-<p class="lead">Every day, <span data-brand>Snidget</span> flies across about <b>2,700 job sites</b> — company career pages, remote boards, government and tech boards — and brings back the jobs that fit your CV, each with the reason why.</p>
-<div class="cta"><a class="btn" href="/app">Upload your CV — it's free <span class="arr" aria-hidden="true">→</span></a><a class="btn ghost" href="#how">See how it works</a></div>
-<small class="fine">No card needed for the Free plan. Nobody can honestly promise you a job. We promise a faster, more focused search.</small>
-</div>
+<header class="nav"><div class="nav-in">
+  <a class="logo" href="/" aria-label="Snidget home"><span class="logo-mark" data-char></span><span data-brand>Snidget</span></a>
+  <nav class="links" aria-label="Main"><a href="#how">How it works</a><a href="#pricing">Pricing</a><a href="/help.html">Help</a><a href="/login">Sign in</a></nav>
+  <button class="motion" id="motion" type="button" aria-pressed="false">Pause motion</button>
+  <a class="btn sm" href="/app">Try it free</a>
+</div></header>
 
-<figure class="window" style="margin:0" aria-label="Animated example: the scout flies across job sites, lights each one as it checks it, and brings back good fits. Numbers and jobs are made up for illustration.">
-  <div class="chrome"><span class="live">Today's flight</span><span class="sp"></span><span>example</span></div>
-  <div class="stage"><div id="hero-flight" data-flight="demo"></div></div>
-  <div class="readout" aria-hidden="true">
-    <div><b id="r-sites">0</b><span>sites checked</span></div>
-    <div><b id="r-jobs">0</b><span>jobs read</span></div>
-    <div class="fit"><b id="r-fits">0</b><span>good fits</span></div>
+<main>
+<section class="hero" id="top">
+  <div class="hero-copy">
+    <p class="kicker mono"><span class="dot" aria-hidden="true"></span><span id="liveLine">About 2,700 job sites, checked every day</span></p>
+    <h1><span class="w"><span>Every</span></span> <span class="w"><span>job</span></span> <span class="w"><span>site.</span></span><br><span class="w"><span class="grad">One</span></span> <span class="w"><span class="grad">shortlist.</span></span></h1>
+    <p class="lede">I'm <span data-brand>Snidget</span>, a small scout. Every day I fly across about <b>2,700 job sites</b> and bring back the jobs that fit your CV, each with the reason why.</p>
+    <form class="ask" id="ask" role="search" aria-label="See real jobs, no sign-up" autocomplete="off">
+      <label for="q" class="mono">Try me, no sign-up: which job are you after?</label>
+      <div class="ask-row">
+        <input id="q" name="q" maxlength="60" placeholder="Data analyst" spellcheck="false" enterkeyhint="search">
+        <select id="where" name="where" aria-label="Where">
+          <option value="">Anywhere</option><option value="Remote">Remote</option><option value="United States">United States</option>
+          <option value="California">California</option><option value="Texas">Texas</option><option value="New York">New York</option><option value="Florida">Florida</option>
+        </select>
+        <button class="btn" id="go" type="submit">Send the scout <span aria-hidden="true">→</span></button>
+      </div>
+    </form>
+    <p class="or mono"><a href="/app">Upload your CV — it's free</a> · no card needed</p>
   </div>
-  <div class="catchlist" id="catches" aria-hidden="true">
-    <div class="catch"><span class="sc">92</span><span class="t">Senior Product Designer<small>Acme Labs · Remote (US)</small></span><span class="why">Design-system work matches</span></div>
-    <div class="catch"><span class="sc">88</span><span class="t">Customer Success Manager<small>Northwind · Hybrid, Austin</small></span><span class="why">4 yrs SaaS support + Spanish</span></div>
-    <div class="catch"><span class="sc m">64</span><span class="t">Operations Analyst<small>City of Example · On-site</small></span><span class="why m">Asks for a license</span></div>
+  <div class="catch" id="catch" aria-live="polite"></div>
+  <p class="hud mono" id="hud" aria-hidden="true"></p>
+  <p class="tip mono" id="hint" aria-hidden="true">Every light is a job site. Tap one.</p>
+</section>
+
+<section class="live" aria-label="Live numbers">
+  <div><b data-stat="jobsCheckedToday">—</b><span>jobs checked in the last 24 hours</span></div>
+  <div><b data-stat="companiesHiring">—</b><span>companies hiring this week</span></div>
+  <div><b data-stat="newToday">—</b><span>new jobs today</span></div>
+</section>
+
+<section class="how" id="how">
+  <p class="label mono">How it works</p>
+  <h2 class="sr">Three steps. About two minutes.</h2>
+  <ol class="lines">
+    <li class="reveal"><span class="mono">01</span><div><h3>Drop in your CV.</h3><p>The AI reads it and builds your profile: roles, skills, languages. No retyping your career into a form.</p></div></li>
+    <li class="reveal"><span class="mono">02</span><div><h3>Tell me what you want.</h3><p>Remote or on-site, which places, words to avoid. A short chat, not a settings maze.</p></div></li>
+    <li class="reveal"><span class="mono">03</span><div><h3>Get your daily shortlist.</h3><p>"Good fits" and "Maybe", each with a plain-English reason. For email jobs, a ready email you open in Gmail.</p></div></li>
+  </ol>
+</section>
+
+<section class="features" id="features">
+  <p class="label mono">What you get</p>
+  <h2 class="h2 reveal">Fewer tabs.<br><span class="dim">More good options.</span></h2>
+  <div class="feat">
+    <div class="reveal"><h3>~2,700 sites, one list</h3><p>Greenhouse, Lever and Ashby company boards, remote boards, government and tech boards. Checked daily.</p></div>
+    <div class="reveal"><h3>A reason for every job</h3><p>I compare each posting with your CV and say why it fits, or why it's only a maybe.</p></div>
+    <div class="reveal"><h3>Nothing sent without you</h3><p>For email jobs I write the email. You open it in Gmail, check it and press Send yourself.</p></div>
+    <div class="reveal"><h3>Your data is yours</h3><p>Export or delete your account any time. We never sell your data.</p></div>
   </div>
-  <figcaption class="illus">Animated example. Numbers and jobs are made up.</figcaption>
-</figure>
-</header>
+</section>
 
-<div class="proof">
-  <div><b>~2,700 sites</b><span>checked every day</span></div>
-  <div><b>A reason for every job</b><span>in plain English</span></div>
-  <div><b>Nothing sent without you</b><span>you press Send</span></div>
-  <div><b>Cancel any time</b><span>14-day refund</span></div>
-</div>
-</div>
+<section class="pricing" id="pricing">
+  <p class="label mono">Pricing</p>
+  <h2 class="h2 reveal">Simple pricing.<br><span class="dim">Cancel any time.</span></h2>
+  <div class="prices">
+    <div class="price"><h3>Free</h3><div class="amt">$0</div><span class="renew">No card needed</span><ul><li>All ~2,700 sites, checked daily</li><li>50 jobs read by the AI a day</li><li>One-click "Open in Gmail" emails and a tracker</li></ul><a class="btn ghost" href="/app">Start free</a></div>
+    <div class="price pop"><span class="tagline mono">Recommended</span><h3>Pro</h3><div class="amt">$11.99<small>/mo</small></div><span class="renew">Renews monthly until you cancel</span><ul><li>Everything in Free</li><li>300 jobs read by the AI a day (Free: 50)</li><li>More good fits and maybes every day</li></ul><a class="btn" href="/app">Choose Pro</a></div>
+    <div class="price"><h3>Max</h3><div class="amt">$23.99<small>/mo</small></div><span class="renew">Renews monthly until you cancel</span><ul><li>Everything in Pro</li><li>600 jobs read by the AI a day and 2 full searches a day (Pro: 300 and 1)</li></ul><a class="btn ghost" href="/app">Choose Max</a></div>
+  </div>
+  <p class="small-print">Prices in USD per month, renewing monthly until you cancel; taxes may be added at checkout. Payments are handled by Paddle. 14-day refund: see the <a href="/refund.html">refund policy</a>.</p>
+</section>
 
-<section id="how"><div class="wrap">
-<div class="sec-head"><div class="label">How it works</div>
-<h2>Three steps. About two minutes.</h2><p class="lead">You answer a few friendly questions. Snidget does the boring part, every day.</p></div>
-<div class="how">
-<div class="card step"><div class="vig" aria-hidden="true"><div class="file"><span class="ic"></span><span>your-cv.pdf<small>✓ profile filled in</small></span></div></div>
-  <div class="txt"><span class="no">01</span><h3>Drop in your CV</h3><p>The AI reads it and builds your profile: roles, skills, languages. No retyping your whole career into a form. You can fix anything it got wrong.</p></div></div>
-<div class="card step"><div class="vig" aria-hidden="true"><div class="bubbles"><span class="bb">Remote, hybrid or on-site?</span><span class="bb me">Remote, US</span><span class="bb">Got it. Any words to hide?</span></div></div>
-  <div class="txt"><span class="no">02</span><h3>Chat about what you want</h3><p>Remote or on-site? Which countries? Any words to avoid? No settings maze, just a short chat.</p></div></div>
-<div class="card step"><div class="vig" aria-hidden="true"><div class="rows"><div class="row"><i></i><span>Data Analyst · Remote</span><em>91</em></div><div class="row"><i></i><span>BI Developer · Hybrid</span><em>84</em></div><div class="row"><i class="m"></i><span>Ops Analyst · On-site</span><em>63</em></div></div></div>
-  <div class="txt"><span class="no">03</span><h3>Get your daily shortlist</h3><p>Every day, at the time you pick: "Good fits" and "Maybe", with a plain-English reason for each. For jobs that take email applications, a ready email you open in Gmail with one click.</p></div></div>
-</div></div></section>
+<section class="faq" id="faq">
+  <p class="label mono">Questions</p>
+  <details><summary>Will it get me a job?</summary><p>Nobody can honestly promise that, so be careful with anyone who does. Snidget saves you hours of searching and shows you more relevant openings. The rest is up to you and the market (and the market owes you a reply).</p></details>
+  <details><summary>Does it send applications without asking?</summary><p>No. It shows you jobs, and for email jobs it writes the email. You open it in Gmail, check it and press Send yourself. Nothing goes out without your OK.</p></details>
+  <details><summary>What happens to my CV?</summary><p>It is processed by a third-party AI service (Anthropic Claude) to match jobs. We don't sell it. You can delete it any time. See the <a href="/privacy.html">privacy policy</a>.</p></details>
+  <details><summary>Are the jobs in "Try me" real?</summary><p>Yes. They come from the same live list your scout searches, counted over the last 7 days. Matching to your CV, with the reason why, starts when you sign up.</p></details>
+  <details><summary>Which countries does it cover?</summary><p>We start with the USA and add more regions over time. Many sources are global and remote.</p></details>
+  <details><summary>Can I cancel?</summary><p>Yes, any time, and there is a 14-day refund. See <a href="/refund.html">refunds</a>.</p></details>
+</section>
 
-<section id="features"><div class="wrap">
-<div class="sec-head"><div class="label">Features</div><h2>Built to do the searching for you</h2></div>
-<div class="bento">
-<div class="card w3"><h3>~2,700 sites, one list</h3><p>Greenhouse, Lever and Ashby company boards, remote job boards, government and tech boards. All checked daily.</p>
-  <div class="vis srcs" aria-hidden="true"><span>greenhouse</span><span>lever</span><span>ashby</span><span>workable</span><span>smartrecruiters</span><span>usajobs</span><span>remotive</span><span>we work remotely</span><span>hn jobs</span><span class="more">+ ~2,690</span></div></div>
-<div class="card w3"><h3>Matched to your CV</h3><p>AI reads each posting and compares it with your experience. It explains why it's a fit, or why it's only a maybe.</p>
-  <div class="vis" aria-hidden="true"><div class="whybox"><b>Why it fits:</b> 3 years of SQL and dashboards, and they want exactly that for a remote US team.<small>example</small></div></div></div>
-<div class="card"><svg class="ic24" aria-hidden="true"><use href="#i-card"/></svg><h3>Ready emails, you stay in control</h3><p>For jobs that take applications by email, the agent writes the email. One click opens it in Gmail: you attach your CV, read it and press Send.</p></div>
-<div class="card"><svg class="ic24" aria-hidden="true"><use href="#i-check"/></svg><h3>Application tracker</h3><p>See what you've applied to, what's new, and what to follow up on. No spreadsheet required.</p></div>
-<div class="card"><svg class="ic24" aria-hidden="true"><use href="#i-shield"/></svg><h3>Your data is yours</h3><p>Export or delete your account any time. We never sell your data.</p></div>
-<div class="card w3"><h3>Filters that make sense</h3><p>Work mode, countries, job types, salary wish, and words to hide from titles.</p></div>
-<div class="card w3"><h3>Fewer tabs. More good options.</h3><p>You decide what to apply to.</p></div>
-</div></div></section>
+<section class="closing" id="closing">
+  <h2 class="h2 big reveal">Your scout<br>is ready.</h2>
+  <p class="mut">Upload your CV and see your first shortlist in a few minutes. Or drop it anywhere on this page.</p>
+  <div class="cta"><a class="btn" href="/app">Upload your CV — it's free <span aria-hidden="true">→</span></a><span class="mono mut">No card needed for the Free plan.</span></div>
+</section>
+</main>
 
-<section id="jobs"><div class="wrap">
-<div class="sec-head"><div class="label">The shortlist</div><h2>What your shortlist looks like</h2><p class="lead">Sample cards (made-up examples, not real listings).</p></div>
-<div class="jobs">
-<article class="card job"><div class="ring" style="--p:92"><b>92</b></div><div class="body"><h3>Senior Product Designer</h3><div class="meta mono">Acme Labs · Remote (US) · via Greenhouse</div><p class="why"><b>Good fit:</b> Your design-system work lines up with their main requirement.</p><div class="tags"><span class="pill good">Public form</span><span class="pill">Remote</span></div></div></article>
-<article class="card job"><div class="ring" style="--p:88"><b>88</b></div><div class="body"><h3>Customer Success Manager</h3><div class="meta mono">Northwind · Hybrid, Austin · via Lever</div><p class="why"><b>Good fit:</b> Matches your 4 years in SaaS support and your Spanish.</p><div class="tags"><span class="pill good">Email: ready in Gmail</span><span class="pill">Hybrid</span></div></div></article>
-<article class="card job"><div class="ring mid" style="--p:64"><b>64</b></div><div class="body"><h3>Operations Analyst</h3><div class="meta mono">City of Example · Onsite · via gov board</div><p class="why m"><b>Maybe:</b> Skills fit, but it asks for a license you haven't mentioned. Worth a look.</p><div class="tags"><span class="pill maybe">Check the license</span><span class="pill">Office</span></div></div></article>
-</div></div></section>
+<footer class="foot"><div class="foot-in">
+  <a class="logo" href="/"><span class="logo-mark" data-char></span><span>Snidget</span></a>
+  <nav aria-label="Footer"><a href="/help.html">Help</a><a href="/terms.html">Terms</a><a href="/privacy.html">Privacy</a><a href="/refund.html">Refunds</a><a href="/ai.html">AI</a><a href="/security.html">Security</a><a href="/accessibility.html">Accessibility</a></nav>
+  <div class="legalese"><p>© 2026 Saba Tchitchinadze · Snidget · Kutaisi, Georgia · <a href="mailto:hello@snidget.online">hello@snidget.online</a></p><p>Job listings belong to their sites and employers.</p></div>
+</div></footer>
 
-<section id="pricing"><div class="wrap">
-<div class="sec-head"><div class="label">Pricing</div><h2>Simple pricing</h2><p class="lead">Paid plans renew monthly until you cancel. Cancel any time in the app.</p></div>
-<div class="prices">
-<div class="card price"><h3>Free</h3><div class="amt">$0</div><span class="renew">No card needed</span><ul><li>All ~2,700 sites, checked daily</li><li>50 jobs read by the AI a day</li><li>One-click "Open in Gmail" emails and a tracker</li></ul><a class="btn ghost" href="/app">Start free</a></div>
-<div class="card price pop"><span class="tagline">Recommended</span><h3>Pro</h3><div class="amt">$11.99<small>/mo</small></div><span class="renew">Renews monthly until you cancel</span><ul><li>Everything in Free</li><li>300 jobs read by the AI a day (Free: 50)</li><li>More good fits and maybes every day</li></ul><a class="btn" href="/app">Choose Pro</a></div>
-<div class="card price"><h3>Max</h3><div class="amt">$23.99<small>/mo</small></div><span class="renew">Renews monthly until you cancel</span><ul><li>Everything in Pro</li><li>Double the daily room: 600 jobs read by the AI a day and 2 full searches a day (Pro: 300 and 1)</li></ul><a class="btn ghost" href="/app">Choose Max</a></div>
-</div>
-<div class="assure"><span><svg aria-hidden="true"><use href="#i-undo"/></svg>14-day refund</span><span><svg aria-hidden="true"><use href="#i-check"/></svg>Cancel any time in the app</span><span><svg aria-hidden="true"><use href="#i-shield"/></svg>Payments handled by Paddle</span></div>
-<p class="small-print">Prices in USD per month, renewing monthly until you cancel; taxes may be added at checkout. Payments are handled by Paddle. 14-day refund: see the <a href="/refund.html">refund policy</a>.</p>
-</div></section>
-
-<section id="faq"><div class="wrap faq">
-<div class="sec-head"><div class="label">FAQ</div><h2>Questions</h2></div>
-<details><summary>Will it get me a job?</summary><p>Nobody can honestly promise that, so be careful with anyone who does. Snidget saves you hours of searching and shows you more relevant openings. The rest is up to you and the market (and the market owes you a reply).</p></details>
-<details><summary>Does it send applications without asking?</summary><p>No. It shows you jobs, and for email jobs it writes the email. You open it in Gmail, check it and press Send yourself. Nothing goes out without your OK.</p></details>
-<details><summary>What happens to my CV?</summary><p>It is processed by a third-party AI service (Anthropic Claude) to match jobs. We don't sell it. You can delete it any time. See the <a href="/privacy.html">privacy policy</a>.</p></details>
-<details><summary>Which countries does it cover?</summary><p>We start with the USA and add more regions over time. Many sources are global and remote.</p></details>
-<details><summary>Can I cancel?</summary><p>Yes, any time, and there is a 14-day refund. See <a href="/refund.html">refunds</a>.</p></details>
-</div></section>
-
-<section class="closing"><div class="wrap">
-<div data-flight="rest"></div>
-<h2>Let your scout do it.</h2>
-<p>Upload your CV and see your first shortlist in a few minutes.</p>
-<div class="cta"><a class="btn" href="/app">Upload your CV — it's free <span class="arr" aria-hidden="true">→</span></a></div>
-</div></section>
-
-<footer><div class="wrap">
-<div class="cols"><a class="logo" href="/"><i></i><span>Snidget</span></a>
-<nav aria-label="Footer"><a href="/help.html">Help</a><a href="/terms.html">Terms</a><a href="/privacy.html">Privacy</a><a href="/refund.html">Refunds</a><a href="/ai.html">AI</a><a href="/security.html">Security</a></nav></div>
-<div class="legalese"><p>© 2026 Saba Tchitchinadze · Snidget · Kutaisi, Georgia · <a href="mailto:hello@snidget.online">hello@snidget.online</a></p>
-<p>Job listings belong to their sites and employers.</p></div></div></footer>
-
-<script src="/app/ui/scout.js"></script>
-<script>
-(function () {
-  // Hero readout: follows the scout's flight (illustration only: the numbers are scaled from the dots it has lit).
-  var host = document.getElementById('hero-flight'), list = document.querySelectorAll('#catches .catch');
-  var rs = document.getElementById('r-sites'), rj = document.getElementById('r-jobs'), rf = document.getElementById('r-fits');
-  var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches, fits = 0;
-  function show(n) { list.forEach(function (c, i) { c.classList.toggle('on', i < n); }); }
-  function read() {
-    var all = host.querySelectorAll('.site').length || 1, seen = host.querySelectorAll('.site.seen').length, f = seen / all;
-    rs.textContent = Math.round(2712 * f).toLocaleString(); rj.textContent = Math.round(18240 * f).toLocaleString();
-  }
-  host.addEventListener('scout:catch', function (e) { fits = e.detail.n; rf.textContent = fits; if (fits === 1 || fits === 3 || fits === 5) show(fits === 1 ? 1 : fits === 3 ? 2 : 3); });
-  host.addEventListener('scout:reset', function () { if (reduce) return; fits = 0; rf.textContent = '0'; show(0); });
-  if (reduce) { show(3); rs.textContent = '2,712'; rj.textContent = '18,240'; rf.textContent = '6'; return; }
-  setInterval(read, 120);
-})();
-</script>
+<div class="scout" id="scout" aria-hidden="true"><div class="scout-in" data-char></div><div class="carry" id="carry"></div></div>
+<div class="star-tip mono" id="tip" aria-hidden="true"></div>
+<div class="drop-hint mono" id="dropHint" aria-hidden="true">Let go. I'll take you to sign up, then you upload it there.</div>
+<script src="/landing.js" defer></script>
 </body>
 </html>

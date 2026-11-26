@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Snidget · Signal</title>
+<meta name="description" content="Prototype C: a field of light that becomes the scout, your job title, and your shortlist.">
+<link rel="stylesheet" href="c.css">
+</head>
+<body>
+<canvas id="field" aria-hidden="true"></canvas>
+
+<header class="nav">
+  <a class="brand" href="#top"><span class="brand-mark" data-char></span>Snidget</a>
+  <nav class="links"><a href="#how">How it works</a><a href="#pricing">Pricing</a></nav>
+  <div class="nav-r">
+    <button class="motion" id="motionBtn" aria-pressed="false">Pause motion</button>
+    <button class="btn sm" data-upload>Upload your CV</button>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero" id="hero">
+    <div class="copy">
+      <p class="kicker mono">AI job agent · 2,700 sites · every morning</p>
+      <h1 aria-label="Every job site. One shortlist."><span class="w"><span>Every</span></span> <span class="w"><span>job</span></span> <span class="w"><span>site.</span></span><br><span class="w"><span class="grad">One</span></span> <span class="w"><span class="grad">shortlist.</span></span></h1>
+      <p class="lede">A small scout reads your CV, checks thousands of job sites while you sleep, and brings back only the roles that fit, each with the reason why.</p>
+      <form class="ask" id="ask" autocomplete="off">
+        <label for="q" class="mono">Try it: what job are you after?</label>
+        <div class="ask-row">
+          <input id="q" maxlength="28" placeholder="Product designer" spellcheck="false">
+          <button class="btn" type="submit">Send the scout <span aria-hidden="true">→</span></button>
+        </div>
+      </form>
+      <p class="or mono">or <button class="linkish" data-upload>upload your CV</button> · nothing to fill in</p>
+    </div>
+    <div class="results" id="results" aria-live="polite"></div>
+    <div class="hud mono" id="hud" aria-hidden="true"></div>
+    <button class="again mono" id="again" hidden>↺ Again</button>
+  </section>
+
+  <section class="how" id="how">
+    <p class="label mono">How it works</p>
+    <ol class="lines">
+      <li class="reveal"><span class="mono">01</span><h2>Reads your CV once.</h2></li>
+      <li class="reveal"><span class="mono">02</span><h2>Checks every site, daily.</h2></li>
+      <li class="reveal"><span class="mono">03</span><h2>Explains every match.</h2></li>
+    </ol>
+    <p class="how-note reveal">New postings only, so you never read the same job twice. Each match says why it fits you in one plain sentence, with an email draft ready to send.</p>
+  </section>
+
+  <section class="pricing" id="pricing">
+    <p class="label mono">Pricing</p>
+    <h2 class="h2 reveal">Start free.<br><span class="dim">Stay if it helps.</span></h2>
+    <div class="plans" id="plans"></div>
+    <p class="fine">Prices in USD. Paid plans renew monthly until you cancel. Nobody can honestly promise you a job; we promise a faster, more focused search.</p>
+  </section>
+
+  <section class="final" id="final">
+    <h2 class="h2 big reveal">Your scout<br>is ready.</h2>
+    <div class="final-cta"><button class="btn" data-upload>Upload your CV <span aria-hidden="true">→</span></button><span class="mono dim">or drop it anywhere on this page</span></div>
+    <p class="fine">Prototype: nothing is uploaded. The file never leaves this page.</p>
+  </section>
+  <footer class="foot mono">Snidget · design prototype C · Signal</footer>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<input type="file" id="file" accept=".pdf,.doc,.docx,.txt" hidden>
+<script src="../shared/character.js"></script>
+<script src="../shared/data.js"></script>
+<script src="c.js"></script>
+</body>
+</html>

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Snidget · Night Flight</title>
+<meta name="description" content="Prototype A: a night flight through a galaxy of 2,700 job sites.">
+<link rel="stylesheet" href="a.css">
+</head>
+<body>
+<canvas id="world" aria-hidden="true"></canvas>
+<div id="veil" aria-hidden="true"></div>
+
+<header class="nav">
+  <a class="brand" href="#top" aria-label="Snidget home"><span class="brand-mark" data-char></span>Snidget</a>
+  <nav class="links"><a href="#how">How it works</a><a href="#pricing">Pricing</a></nav>
+  <div class="nav-r">
+    <button class="motion" id="motionBtn" aria-pressed="false" title="Pause motion">Pause motion</button>
+    <button class="btn sm" data-upload>Upload your CV</button>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <p class="kicker mono"><span class="live"></span>2,700 job sites · checked every morning</p>
+    <h1>Your CV,<br><span class="soft">now with wings.</span></h1>
+    <p class="lede">Snidget is a small scout that flies the job internet for you and brings back only the roles that fit, each with the reason why.</p>
+    <div class="cta-row">
+      <button class="btn" data-upload>Upload your CV <span aria-hidden="true">→</span></button>
+      <button class="btn ghost" data-sample>Try a sample CV</button>
+    </div>
+    <p class="hint mono" id="hint">Every light is a job site. Tap one.</p>
+    <a class="cue mono" href="#flight">Scroll to fly <span aria-hidden="true">↓</span></a>
+  </section>
+
+  <section id="flight" class="flight" aria-label="How a search flies">
+    <div class="stage">
+      <ol class="chapters">
+        <li data-from="0" data-to=".2"><span class="mono">01 · Takeoff</span><h2>It reads your CV once.</h2><p>What you're great at, what you want, and what you'd never take.</p></li>
+        <li data-from=".2" data-to=".4"><span class="mono">02 · The sweep</span><h2>Then it checks 2,700 sites.</h2><p>Every morning, while you sleep. Company career pages and job boards alike.</p></li>
+        <li data-from=".4" data-to=".74"><span class="mono">03 · The catch</span><h2>Only the jobs that fit.</h2><p>Out of thousands of postings, a short list. Each one with the reason why.</p></li>
+        <li data-from=".74" data-to="1.01"><span class="mono">04 · Home by breakfast</span><h2>Your shortlist is waiting.</h2><p>Open any match, read why it fits, send the email in one click.</p></li>
+      </ol>
+      <div class="meter mono" aria-hidden="true"><span id="count">0</span> / 2,700 sites checked</div>
+      <div class="catch" id="catch" aria-hidden="true"></div>
+    </div>
+  </section>
+
+  <section id="how" class="how">
+    <p class="label mono">How it works</p>
+    <h2 class="h2">Three things. Done well.</h2>
+    <div class="steps">
+      <div class="step"><span class="n mono">01</span><h3>Upload your CV</h3><p>A PDF or Word file. Nothing to fill in. Snidget learns your field, level and the places you'd work.</p></div>
+      <div class="step"><span class="n mono">02</span><h3>It searches daily</h3><p>About 2,700 sites every morning. New postings only, so you never read the same job twice.</p></div>
+      <div class="step"><span class="n mono">03</span><h3>You get the why</h3><p>Every match says why it fits you, in one plain sentence. Skip the rest with a clear conscience.</p></div>
+    </div>
+  </section>
+
+  <section id="pricing" class="pricing">
+    <p class="label mono">Pricing</p>
+    <h2 class="h2">Start free. Stay if it helps.</h2>
+    <div class="plans" id="plans"></div>
+    <p class="fine">Prices in USD. Paid plans renew monthly until you cancel. Nobody can honestly promise you a job; we promise a faster, more focused search.</p>
+  </section>
+
+  <section class="final" id="final">
+    <h2 class="h2 big">Give the scout your CV.</h2>
+    <button class="drop" id="dropzone" data-upload>
+      <span class="drop-in"><strong>Drop your CV here</strong><span class="mono">PDF or Word · or click to choose</span></span>
+    </button>
+    <p class="fine">Prototype: nothing is uploaded. The file never leaves this page.</p>
+  </section>
+
+  <footer class="foot mono">Snidget · design prototype A · Night Flight</footer>
+</main>
+
+<div class="scout" id="scout" aria-hidden="true"><div class="scout-in" data-char></div><div class="carry" id="carry"></div></div>
+<div class="star-tip mono" id="tip" aria-hidden="true"></div>
+<div class="drag-ring" id="dragRing" aria-hidden="true"><span class="mono">Let go. I've got it.</span></div>
+
+<dialog id="result" class="result">
+  <p class="mono label" id="resLabel">Got it</p>
+  <h2 id="resTitle">Your scout is on its way.</h2>
+  <p class="res-sub">In the real app, your first search starts now and the catch lands in a few minutes. Here's what one looks like (examples):</p>
+  <div class="res-cards" id="resCards"></div>
+  <form method="dialog"><button class="btn">Nice. Close</button></form>
+</dialog>
+
+<input type="file" id="file" accept=".pdf,.doc,.docx,.txt" hidden>
+
+<script src="../vendor/three.min.js"></script>
+<script src="../shared/character.js"></script>
+<script src="../shared/data.js"></script>
+<script src="a.js"></script>
+</body>
+</html>
