@@ -31,6 +31,8 @@ export interface Config {
   };
   /** "Continue with Google" on the login page: only after the Google provider is enabled in Supabase Auth. */
   googleLogin: boolean;
+  /** Our own Google sign-in (OAuth client "Snidget Login"): Google then shows our domain, not supabase.co. Empty = off. */
+  googleLoginClient: { id: string; secret: string };
   gmail: {
     enabled: boolean; // "Connect Gmail" button works (needs Google client)
     sendEnabled: boolean; // worker may create drafts / send (feature flag)
@@ -148,6 +150,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, mode: Mode = 'p
       priceOutPerMTok: num(env.AI_PRICE_OUT_PER_MTOK, 0.50),
     },
     googleLogin: bool(env.GOOGLE_LOGIN, false),
+    googleLoginClient: { id: env.GOOGLE_LOGIN_CLIENT_ID ?? '', secret: env.GOOGLE_LOGIN_CLIENT_SECRET ?? '' },
     gmail: {
       enabled: bool(env.GMAIL_ENABLED, false),
       sendEnabled: bool(env.GMAIL_SEND_ENABLED, false),

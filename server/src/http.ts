@@ -427,7 +427,57 @@ export function createApp(d: AppDeps): http.RequestListener {
       switch (`${method} ${p}`) {
         case 'GET /api/auth/config':
           return send(res, 200, preview ? { mode: 'preview', magicLink: 'server', googleLogin: false }
-            : { mode: 'supabase', magicLink: serverLogin ? 'server' : 'supabase', supabaseUrl: cfg.supabase.url, supabaseAnonKey: cfg.supabase.anonKey, googleLogin: cfg.googleLogin });
+            : { mode: 'supabase', magicLink: serverLogin ? 'server' : 'supabase', supabaseUrl: cfg.supabase.url, supabaseAnonKey: cfg.supabase.anonKey, googleLogin: cfg.googleLogin,
+                googleServer: cfg.googleLogin && !!cfg.googleLoginClient.id && !!cfg.googleLoginClient.secret });
+
+        // ---- Google sign-in done by us (not via Supabase), so Google's screen names snidget.online, not supabase.co.
+        // PKCE + a signed, short-lived state cookie (no database row: the person has no account yet).
+        case 'GET /api/auth/google/start': {
+          const g = cfg.googleLoginClient;
+          if (!cfg.googleLogin || !g.id || !g.secret) throw new HttpError(404, 'Not found');
+          const state = crypto.randomBytes(16).toString('base64url'), verifier = crypto.randomBytes(32).toString('base64url');
+          const body = Buffer.from(JSON.stringify({ s: state, v: verifier, n: safeNext(url.searchParams.get('next')) ?? '/app', x: Date.now() + 10 * 60_000 })).toString('base64url');
+          const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
+          const to = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
+            client_id: g.id, redirect_uri: cfg.appUrl + '/api/auth/google/callback', response_type: 'code', scope: 'openid email profile',
+            state, code_challenge: challenge, code_challenge_method: 'S256', prompt: 'select_account',
+          });
+          return send(res, 302, '', 'text/plain', {
+            Location: to, 'Cache-Control': 'no-store',
+            'Set-Cookie': `g_oauth=${body}.${hmacHex(cfg.sessionSecret, 'google:' + body)}; Path=/api/auth/google; HttpOnly; SameSite=Lax; Max-Age=600${secure ? '; Secure' : ''}`,
+          });
+        }
+        case 'GET /api/auth/google/callback': {
+          const g = cfg.googleLoginClient;
+          const fail = (why: string) => { console.error(`[auth] google sign-in failed: ${why}`); return send(res, 302, '', 'text/plain', { Location: '/login?google=error', 'Set-Cookie': `g_oauth=; Path=/api/auth/google; HttpOnly; SameSite=Lax; Max-Age=0${secure ? '; Secure' : ''}` }); };
+          if (!cfg.googleLogin || !g.id || !g.secret) throw new HttpError(404, 'Not found');
+          if (url.searchParams.get('error')) return fail('user cancelled or Google refused: ' + url.searchParams.get('error'));
+          const [body, sig] = String(parseCookies(req.headers.cookie).g_oauth ?? '').split('.');
+          if (!body || !sig || !safeEqual(sig, hmacHex(cfg.sessionSecret, 'google:' + body))) return fail('missing or forged state cookie');
+          let st: { s: string; v: string; n: string; x: number };
+          try { st = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')); } catch { return fail('bad state cookie'); }
+          if (st.x < Date.now() || !safeEqual(String(url.searchParams.get('state') ?? ''), st.s)) return fail('state expired or does not match');
+          const code = url.searchParams.get('code');
+          if (!code) return fail('no code');
+          const tr = await (d.fetchImpl ?? fetch)('https://oauth2.googleapis.com/token', {
+            method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: AbortSignal.timeout(15_000),
+            body: new URLSearchParams({ code, client_id: g.id, client_secret: g.secret, redirect_uri: cfg.appUrl + '/api/auth/google/callback', grant_type: 'authorization_code', code_verifier: st.v }),
+          }).catch((e) => ({ ok: false, status: 0, json: async () => ({ error: String(e) }) }) as any);
+          const tok: any = await tr.json().catch(() => ({}));
+          if (!tr.ok || !tok.id_token) return fail(`token exchange ${tr.status} ${tok.error ?? ''}`);
+          // The ID token comes straight from Google's token endpoint over TLS, so its claims can be read without a
+          // signature check (OpenID Connect Core 3.1.3.7); we still check issuer, audience, expiry and a verified email.
+          let claims: any;
+          try { claims = JSON.parse(Buffer.from(String(tok.id_token).split('.')[1], 'base64url').toString('utf8')); } catch { return fail('unreadable id_token'); }
+          const email = String(claims.email ?? '').trim().toLowerCase();
+          if (!['https://accounts.google.com', 'accounts.google.com'].includes(claims.iss) || claims.aud !== g.id || !(claims.exp * 1000 > Date.now())) return fail('id_token claims');
+          if (!email || claims.email_verified !== true) return fail('email missing or not verified');
+          const uid = await d.authAdmin.ensureUser(email);
+          return send(res, 302, '', 'text/plain', {
+            Location: safeNext(st.n) ?? '/app', 'Cache-Control': 'no-store',
+            'Set-Cookie': [cookie(signSession(uid, email), SESSION_DAYS * 86400), `g_oauth=; Path=/api/auth/google; HttpOnly; SameSite=Lax; Max-Age=0${secure ? '; Secure' : ''}`] as any,
+          });
+        }
         case 'POST /api/auth/magic-link': {
           if (!serverLogin) throw new HttpError(400, 'Use Supabase login in the browser (signInWithOtp), then POST /api/auth/session.');
           const { email, next } = await json();

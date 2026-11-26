@@ -119,9 +119,12 @@ async function useSupabase() {
   err('');
   if (CFG.googleLogin) { $('#google').hidden = false; $('#or').hidden = false; }
   if (CFG.mode === 'supabase') { try { await useSupabase(); } catch (e) { err(e.message); } }
+  if (new URLSearchParams(location.search).get('google') === 'error') err("Google sign-in didn't finish. Try again, or use your email instead.");
   if (new URLSearchParams(location.search).has('used')) err("That sign-in link was already used. Enter your email and I'll send a fresh one.");
 })();
 $('#google').onclick = async () => {
+  // Our own Google sign-in (Google shows snidget.online); the Supabase flow stays as a fallback.
+  if (CFG.googleServer) { location.href = '/api/auth/google/start' + (next ? '?next=' + encodeURIComponent(next) : ''); return; }
   if (!SB) return err('Google sign-in is not available right now. Use your email instead.');
   await SB.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + '/login' + location.search } });
 };
