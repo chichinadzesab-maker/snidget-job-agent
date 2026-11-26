@@ -6,7 +6,8 @@
   'use strict';
   // Used when the profile has no template (the online version starts with empty templates).
   const DEFAULT_SUBJECT = 'Application: {title}';
-  const DEFAULT_BODY = 'Hello {company} team,\n\nI would like to apply for the {title} position. My CV is attached.\n\nBest regards,\n{name}\n{phone}\n{email}\n{linkedin}';
+  // Goes to employers: always professional, no Snidget voice or jokes (docs/VOICE.md).
+  const DEFAULT_BODY = 'Hello {company} team,\n\nI would like to apply for the {title} position. My CV is attached. I would be glad to talk about how my experience fits the role.\n\nThank you for your time.\n\nBest regards,\n{name}\n{phone}\n{email}\n{linkedin}';
   // Long links break in some browsers and mail apps; ~2000 characters is the safe limit everywhere.
   const MAX_URL = 2000;
   const EMAIL = /^[^\s@<>()[\],;:"?&=/\\]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;

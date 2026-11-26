@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { applyCv, cvFailureMessage, readCv } from '../../src/cv.ts';
+import { applyCv, cvFailureMessage, looksLikeCv, NOT_A_CV, pdfToText, readCv } from '../../src/cv.ts';
 import type { LLM } from '../../src/llm/index.ts';
 import { ALL_SOURCES } from '../../src/sources/index.ts';
 import type { Config } from './config.ts';
@@ -168,13 +168,13 @@ export function createApp(d: AppDeps): http.RequestListener {
 
   async function requireUser(req: http.IncomingMessage, method: string): Promise<User> {
     const u = await currentUser(req);
-    if (!u) throw new HttpError(401, 'Please log in.', { login: '/login' });
+    if (!u) throw new HttpError(401, 'Please sign in.', { login: '/login' });
     // CSRF: cookie sessions must send the page's token on every change (the UI sends x-token on all calls).
     if (u.via === 'cookie' && method !== 'GET' && !safeEqual(String(req.headers['x-token'] ?? ''), u.csrf)) {
       throw new HttpError(403, 'Bad token, reload the page.');
     }
     const ok = await pool.query('select 1 from public.profiles where id = $1', [u.id]);
-    if (!ok.rowCount) throw new HttpError(401, 'Account not found. Please log in again.', { login: '/login' });
+    if (!ok.rowCount) throw new HttpError(401, "I can't find that account. Please sign in again.", { login: '/login' });
     return u;
   }
 
@@ -302,9 +302,9 @@ export function createApp(d: AppDeps): http.RequestListener {
   /** Checks signature and expiry; returns the signed payload. */
   function checkMagicToken(tok: string) {
     const [payload, sig] = tok.split('.');
-    if (!payload || !sig || !safeEqual(sig, hmacHex(cfg.sessionSecret, 'magic:' + payload))) throw new HttpError(400, 'This link is not valid.');
+    if (!payload || !sig || !safeEqual(sig, hmacHex(cfg.sessionSecret, 'magic:' + payload))) throw new HttpError(400, "This sign-in link doesn't work. It may be cut off. Please ask for a new one.");
     const t = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
-    if (t.x < Date.now()) throw new HttpError(400, 'This link has expired. Ask for a new one.');
+    if (t.x < Date.now()) throw new HttpError(400, 'This sign-in link has expired (they last 15 minutes). Please ask for a new one.');
     return { payload, t };
   }
   /** Uses the link up (POST), or only makes a preview JSON token (jsonMode). The token itself is the secret. */
@@ -432,7 +432,7 @@ export function createApp(d: AppDeps): http.RequestListener {
           if (!serverLogin) throw new HttpError(400, 'Use Supabase login in the browser (signInWithOtp), then POST /api/auth/session.');
           const { email, next } = await json();
           const e = String(email ?? '').trim().toLowerCase();
-          if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) || e.length > 200) throw new HttpError(400, 'Please enter a valid email.');
+          if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) || e.length > 200) throw new HttpError(400, "That email doesn't look right. Check for typos.");
           if (!preview && !magicIpLimit(clientIp(req))) throw new HttpError(429, 'Too many sign-in links from this network. Please wait an hour.');
           // At most 5 links per address per hour (stops using us to spam someone's inbox).
           const recent = (await pool.query(`select count(*)::int n from public.email_log where kind = 'login' and status <> 'failed' and lower(to_email) = $1 and created_at > now() - interval '1 hour'`, [e])).rows[0].n;
@@ -441,7 +441,7 @@ export function createApp(d: AppDeps): http.RequestListener {
           const link = `/api/auth/callback?token=${payload}.${hmacHex(cfg.sessionSecret, 'magic:' + payload)}`;
           if (d.mailer) {
             // Free email plan: sign-in emails may use the whole daily/monthly limit (digests stop earlier).
-            if (!preview && !(await canSendLogin(pool, cfg))) throw new HttpError(503, "We can't send sign-in emails right now (daily email limit reached). Please try again in a few hours.");
+            if (!preview && !(await canSendLogin(pool, cfg))) throw new HttpError(503, "I can't send sign-in emails right now: we've hit today's email limit. Please try again in a few hours.");
             const r = await sendEmail(pool, d.mailer, 'login', null, loginEmail(brand, e, cfg.appUrl + link));
             if (!r.ok && !preview) throw new HttpError(502, "I couldn't send the email just now. Please try again in a minute.");
           }
@@ -474,7 +474,7 @@ export function createApp(d: AppDeps): http.RequestListener {
           let c;
           try { c = await verifyJwt(String(accessToken ?? ''), jwtOpts); } catch (e) { throw new HttpError(401, `Login failed: ${(e as Error).message}`); }
           const ok = await pool.query('select 1 from public.profiles where id = $1', [c.sub]);
-          if (!ok.rowCount) throw new HttpError(401, 'Account not found.');
+          if (!ok.rowCount) throw new HttpError(401, "I can't find that account. Please sign in again.");
           return send(res, 200, { ok: true }, 'application/json', { 'Set-Cookie': cookie(signSession(c.sub, String(c.email ?? '')), SESSION_DAYS * 86400) });
         }
         case 'POST /api/auth/logout': {
@@ -509,7 +509,8 @@ export function createApp(d: AppDeps): http.RequestListener {
       case 'POST /api/jobs/mark': {
         const { jobId, mark } = await json();
         if (![null, 'applied', 'interviewing', 'offer', 'rejected', 'hidden'].includes(mark)) throw new HttpError(400, 'Bad mark');
-        if (typeof jobId !== 'string') throw new HttpError(400, 'Bad job');
+        // Job ids look like "source:id"; refuse control characters (Postgres rejects NUL) and absurd lengths.
+        if (typeof jobId !== 'string' || !/^[^\u0000-\u001f\u007f]{1,300}$/.test(jobId)) throw new HttpError(400, 'Bad job');
         if (!mark) await pool.query('delete from public.marks where user_id = $1 and job_id = $2', [uid, jobId]);
         else {
           const r = await pool.query(`insert into public.marks (user_id, job_id, mark) select $1, id, $3 from public.jobs where id = $2
@@ -555,33 +556,45 @@ export function createApp(d: AppDeps): http.RequestListener {
         if (retry) {
           // Read the CV again from the saved file, no new upload.
           const saved = await d.storage.get(objectPath);
-          if (!saved) throw new HttpError(404, 'I could not find your saved CV. Please upload it again.');
+          if (!saved) throw new HttpError(404, "I can't find your saved CV. Please upload it again.");
           data = saved;
-          if (!(await rateLimit(pool, uid, 'cv-retry', cfg.cvParsesPerDay * 3, 86400))) throw new HttpError(429, 'Too many tries today. Please try again tomorrow.');
+          if (!(await rateLimit(pool, uid, 'cv-retry', cfg.cvParsesPerDay * 3, 86400))) throw new HttpError(429, "That's the most tries for today. Please try again tomorrow, or fill in your details by hand.");
         } else {
           data = await readBody(req, MAX_CV);
-          if (data.subarray(0, 4).toString() !== '%PDF') throw new HttpError(400, 'Please choose a PDF file.');
-          if (!(await rateLimit(pool, uid, 'cv', cfg.cvParsesPerDay, 86400))) throw new HttpError(429, `You can upload ${cfg.cvParsesPerDay} CVs per day. Please try again tomorrow.`);
+          if (data.subarray(0, 4).toString() !== '%PDF') throw new HttpError(400, "That file isn't a PDF. Please choose a PDF of your CV.");
+          // A damaged or password-protected file: say so, keep the saved CV, and don't use up a daily upload.
+          try { await pdfToText(data); } catch (e) { return send(res, 200, { ok: true, filled: false, warning: cvFailureMessage(e), retry: false }); }
+          if (!(await rateLimit(pool, uid, 'cv', cfg.cvParsesPerDay, 86400))) throw new HttpError(429, `You can upload ${cfg.cvParsesPerDay} CVs a day. Please try again tomorrow.`);
+        }
+        // The file becomes "your CV" only when it is one (or when it can't be judged yet: scanned, or the AI was busy).
+        const storeCv = async () => {
+          if (retry) return;
           await d.storage.put(objectPath, data, 'application/pdf');
           await tx(pool, async (c) => {
             await c.query('update public.cv_files set is_active = false where user_id = $1 and storage_path <> $2', [uid, objectPath]);
             await c.query(`insert into public.cv_files (user_id, storage_path, file_name, size_bytes, is_active) values ($1,$2,'cv.pdf',$3,true)
                            on conflict (storage_path) do update set size_bytes = excluded.size_bytes, is_active = true, created_at = now()`, [uid, objectPath, data.length]);
           });
-        }
+        };
         const { profile, isExample } = await profileJson(uid);
         try {
           // CV reads use the AI too: count their tokens for the monthly AI budget guard (server/src/budget.ts).
           const base = d.llm(); let inTok = 0, outTok = 0;
           const counted: typeof base = { ...base, json: (o: any) => base.json({ ...o, onUsage: (u: { inTok: number; outTok: number }) => { inTok += u.inTok; outTok += u.outTok; o.onUsage?.(u); } }) } as any;
           const cv = await readCv(data, counted).finally(() => (inTok || outTok ? addUsage(pool, uid, { inTok, outTok }).catch(() => {}) : undefined));
+          // A recipe, an invoice, a random document: keep the profile AND the saved CV as they are.
+          if (!looksLikeCv(cv)) return send(res, 200, { ok: true, filled: false, warning: NOT_A_CV, retry: false, notCv: true });
+          await storeCv();
           const filled = applyCv(profile, cv, isExample);
           const row = profileToRow(filled);
           const cols = Object.keys(row);
           await pool.query(`update public.profiles set ${cols.map((c, i) => `${c} = $${i + 2}`).join(', ')} where id = $1`, [uid, ...Object.values(row)]);
           return send(res, 200, { ok: true, filled: true });
         } catch (e) {
-          return send(res, 200, { ok: true, filled: false, warning: cvFailureMessage(e), retry: !/^Could not read text/.test((e as Error).message) });
+          const msg = cvFailureMessage(e);
+          const busy = !/^Could not read text/.test((e as Error).message) && /AI is busy/.test(msg);
+          await storeCv().catch(() => {}); // scanned or AI busy: keep the file so "Try again" (and applications) can use it
+          return send(res, 200, { ok: true, filled: false, warning: msg, retry: busy });
         }
       }
 
@@ -590,7 +603,7 @@ export function createApp(d: AppDeps): http.RequestListener {
         if (open.rowCount) throw new HttpError(409, 'Already running');
         const plan = await planFor(pool, uid);
         if (await runsToday(pool, uid) >= plan.runs_per_day) throw new HttpError(429, runLimitMessage(plan.id, plan.runs_per_day));
-        if (!(await rateLimit(pool, uid, 'run', 1, cfg.runNowCooldownMin * 60))) throw new HttpError(429, `Please wait ${cfg.runNowCooldownMin} minutes between runs.`);
+        if (!(await rateLimit(pool, uid, 'run', 1, cfg.runNowCooldownMin * 60))) throw new HttpError(429, `Please wait ${cfg.runNowCooldownMin} minutes between searches. New jobs need a moment to show up anyway.`);
         // A double click must not queue two runs: the insert itself checks again, under a per-user try-lock (never waits),
         // so two requests that passed the checks above at the same moment cannot both insert.
         const ins = await pool.query(`insert into public.runs (user_id, status, trigger)
@@ -604,8 +617,8 @@ export function createApp(d: AppDeps): http.RequestListener {
 
       case 'POST /api/schedule': {
         const { time, timezone } = await json();
-        const mm = String(time ?? '').match(/^(\d{1,2}):\d{2}$/);
-        if (!mm || Number(mm[1]) > 23) throw new HttpError(400, 'Time like 10:00');
+        const mm = String(time ?? '').match(/^(\d{1,2}):(\d{2})$/);
+        if (!mm || Number(mm[1]) > 23 || Number(mm[2]) > 59) throw new HttpError(400, 'Time like 10:00');
         let tz: string | null = null;
         if (timezone) {
           try { new Intl.DateTimeFormat('en-US', { timeZone: String(timezone) }); tz = String(timezone); } catch { throw new HttpError(400, 'Unknown time zone'); }
@@ -620,7 +633,7 @@ export function createApp(d: AppDeps): http.RequestListener {
       case 'POST /api/gmail-auth': {
         const plan = await planFor(pool, uid);
         if (!cfg.gmail.enabled) throw new HttpError(403, 'Gmail connection is not available yet.');
-        if (!plan.allow_gmail) throw new HttpError(403, 'Gmail drafts are part of the paid plans.');
+        if (!plan.allow_gmail) throw new HttpError(403, 'Gmail drafts come with the paid plans.');
         const { profile } = await profileJson(uid);
         return send(res, 200, { ok: true, redirect: await startGmailAuth(pool, cfg, uid, profile.email || undefined) });
       }
@@ -642,9 +655,9 @@ export function createApp(d: AppDeps): http.RequestListener {
         const { planId } = await json();
         const plan = (await pool.query('select * from public.plans where id = $1 and price_cents > 0', [planId])).rows[0];
         const priceId = plan ? priceForPlan(cfg, plan.id) : null;
-        if (!plan || !priceId) throw new HttpError(400, 'This plan cannot be bought right now.');
+        if (!plan || !priceId) throw new HttpError(400, "This plan isn't available right now. Please try again later.");
         if (preview) return send(res, 200, { kind: 'redirect', url: `/preview/checkout?plan=${encodeURIComponent(plan.id)}` });
-        if (!cfg.paddle.clientToken) throw new HttpError(503, 'Payments are not set up yet.');
+        if (!cfg.paddle.clientToken) throw new HttpError(503, "Payments aren't open yet. Please try again later.");
         const email = (await pool.query('select email from public.profiles where id = $1', [uid])).rows[0]?.email ?? u.email;
         return send(res, 200, {
           kind: 'paddle-js', environment: cfg.paddle.environment, clientToken: cfg.paddle.clientToken, priceId,
@@ -672,7 +685,7 @@ export function createApp(d: AppDeps): http.RequestListener {
         });
       case 'DELETE /api/account': {
         const { confirm } = await json();
-        if (confirm !== 'DELETE') throw new HttpError(400, 'Send {"confirm":"DELETE"} to delete your account.');
+        if (confirm !== 'DELETE') throw new HttpError(400, 'Type DELETE to confirm, then press the button again.');
         await deleteAccount(d, uid);
         return send(res, 200, { ok: true }, 'application/json', { 'Set-Cookie': cookie('', 0) });
       }
@@ -737,7 +750,7 @@ export function createApp(d: AppDeps): http.RequestListener {
     handle(req, res).catch((e) => {
       if (e instanceof HttpError) return send(res, e.status, { error: e.message, ...e.extra });
       d.log?.(`HTTP ${req.method} ${logUrl(req.url)}: ${(e as Error).stack ?? e}`);
-      send(res, 500, { error: 'Something went wrong on our side. Please try again.' });
+      send(res, 500, { error: 'Something broke on my side, not yours. Please try again in a minute.' });
     });
   };
 }

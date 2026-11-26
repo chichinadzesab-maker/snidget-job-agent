@@ -45,7 +45,7 @@ const wake = {
     this.timer = setTimeout(() => {
       let el = document.getElementById('wake');
       if (!el) { el = document.createElement('div'); el.id = 'wake'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite');
-        el.innerHTML = '<i class="orb live"></i><span><b>Waking up your agent…</b> It naps when nobody is around. This takes up to a minute the first time. No need to reload.</span>';
+        el.innerHTML = '<i class="orb live"></i><span><b>Waking up Snidget…</b> I nap when nobody is around. This can take up to a minute. No need to reload.</span>';
         document.body.appendChild(el); }
       el.classList.add('on');
     }, 4000);
@@ -60,12 +60,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Short technical messages from the server, rewritten in plain words.
 const LIMIT_NAMES = { 'limits.maxCandidatesPerRun': 'how many jobs I read per run', 'limits.maxEmailsPerRun': 'how many emails I prepare per run', applyMode: 'what I do with good matches' };
 const FRIENDLY = [
-  [/^Bad (JSON|job|mark)$|^Unknown (action|plan)$/, 'That did not work. Please reload the page and try again.'],
+  [/^Bad (JSON|job|mark)$|^Unknown (action|plan)$/, "That didn't work. Please reload the page and try again."],
   [/^Bad token/, 'Your page was open for a while. Please reload it and try again.'],
   [/^Time like/, 'Please pick a time, for example 10:00.'],
   [/^Unknown time zone/, "I couldn't read your time zone. Please reload the page and try again."],
-  [/^Job not found$|^Not found$/, "I can't find that any more. Please reload the page."],
-  [/^Too large/, 'That file is too big. Please use a smaller PDF.'],
+  [/^Job not found$|^Not found$/, "I can't find that anymore. Please reload the page."],
+  [/^Too large/, 'That file is too big. Please use a PDF under 10 MB.'],
   [/^Already running/, "I'm already on it. Watch the progress on Home."],
 ];
 const friendlyMsg = (m) => (FRIENDLY.find(([re]) => re.test(m)) || [])[1] || m;
@@ -95,7 +95,7 @@ async function api(path, { method, json, body } = {}) {
   let d; try { d = JSON.parse(t); } catch { d = t; }
   if (r.status === 401 && (window.Hosted?.on || d?.login)) { window.Hosted?.signedOut(); throw new Error('Please sign in again.'); }
   if (!r.ok) {
-    const friendly = r.status >= 500 ? "Something went wrong on our side. Please try again in a moment." : 'Something went wrong. Please try again.';
+    const friendly = r.status >= 500 ? 'Something broke on my side, not yours. Please try again in a minute.' : "That didn't work. Please try again.";
     const e = new Error(friendlyMsg((d && typeof d === 'object' && typeof d.error === 'string' && d.error) || friendly)); e.status = r.status; e.data = d; throw e;
   }
   return d;
@@ -147,30 +147,46 @@ function renderHome() {
   $('#hello-sub').textContent = !S.lastRun
     ? "I search about 2,700 job sites, read every posting, and keep only the ones that fit you. Press the button and I'll go hunting."
     : T.fits ? `You have ${T.fits} good fit${T.fits === 1 ? '' : 's'} and ${T.maybes} maybe${T.maybes === 1 ? '' : 's'} waiting. Want me to look for more?`
-    : noMatchExplain()?.p || "No great fits yet. The market moves every day, so let's try again, or widen your search in My profile.";
-  $('#hello-kicker').textContent = S.schedule.on ? `Daily run on · next ${localTime(S.schedule.nextRun) || 'soon'}` : 'Your job agent';
+    : noMatchExplain()?.p || "No great fits yet. New jobs appear every day, so let's try again, or widen your search in My profile.";
+  $('#hello-kicker').textContent = S.schedule.on ? `Daily search on · next ${localTime(S.schedule.nextRun) || 'soon'}` : 'Your job scout';
+  // Online, Gmail drafts are not available yet: don't show steps or numbers for them (local app: always shown).
+  const gmailOn = !S.hosted || !!S.me?.features?.gmailSending;
   const steps = [
-    { done: S.cv, t: 'Upload your CV', d: 'I fill in your profile from it.', tab: 'profile', b: 'Upload CV' },
+    { done: S.cv, t: 'Upload your CV', d: 'I fill in your profile from it. No retyping.', tab: 'profile', b: 'Upload CV' },
     { done: !S.isExample, t: 'Check your profile', d: 'The jobs you want, your country, how you want to work.', tab: 'profile', b: 'Open profile' },
-    { done: !!S.gmail.email, t: 'Connect Gmail (optional)', d: S.gmail.email ? 'Connected: ' + S.gmail.email : 'Only if you want email applications prepared for you.', tab: 'setup', b: 'Connect' },
-    { done: !!S.lastRun, t: 'Find jobs', d: 'The first run takes a few minutes. Grab a coffee.', run: true, b: 'Start' },
-    { done: S.schedule.on, t: 'Run it every day', d: S.schedule.on ? 'Next run: ' + (localTime(S.schedule.nextRun) || 'scheduled') : 'Optional: I run by myself each day.', tab: 'setup', b: 'Set time' },
-  ];
+    gmailOn && { done: !!S.gmail.email, t: 'Connect Gmail (optional)', d: S.gmail.email ? 'Connected: ' + S.gmail.email : 'Only if you want email applications prepared for you.', tab: 'setup', b: 'Connect' },
+    { done: !!S.lastRun, t: 'Find jobs', d: 'The first search takes a few minutes. Good time for a coffee.', run: true, b: 'Start' },
+    { done: S.schedule.on, t: 'Search every day', d: S.schedule.on ? 'Next search: ' + (localTime(S.schedule.nextRun) || 'scheduled') : 'Optional: I search by myself each day.', tab: 'setup', b: 'Set time' },
+  ].filter(Boolean);
   $('#steps').innerHTML = steps.map((s, i) => `<li><div class="num ${s.done ? 'done' : ''}">${s.done ? '<svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6"><use href="#i-check"/></svg>' : i + 1}</div>
     <div class="t">${esc(s.t)}<small>${esc(s.d)}</small></div>${s.done ? '' : s.tab ? `<button class="btn ghost small" data-go="${s.tab}">${esc(s.b)}</button>` : `<button class="btn ghost small" data-run>${esc(s.b)}</button>`}</li>`).join('');
   $$('#steps [data-go]').forEach((b) => (b.onclick = () => showTab(b.dataset.go)));
   $$('#steps [data-run]').forEach((b) => (b.onclick = startRun));
   $('#stats').innerHTML = [
-    [T.fits, 'good fits', 'hi'], [T.maybes, 'maybe', 'mid'], [T.drafted, 'email drafts made', ''], [T.evaluated, 'read by the AI', ''], [T.jobsInDb, 'jobs seen', ''],
-  ].map(([n, l, c]) => `<div class="stat ${c}"><b>${Number(n || 0).toLocaleString()}</b><span>${l}</span></div>`).join('');
-  $('#last-run').textContent = S.lastRun?.finishedAt ? 'Last run: ' + new Date(S.lastRun.finishedAt).toLocaleString() : 'No runs yet.';
+    [T.fits, 'good fits', 'hi'], [T.maybes, 'maybe', 'mid'], gmailOn && [T.drafted, 'email drafts made', ''], [T.evaluated, 'read by the AI', ''], [T.jobsInDb, 'jobs seen', ''],
+  ].filter(Boolean).map(([n, l, c]) => `<div class="stat ${c}"><b>${Number(n || 0).toLocaleString()}</b><span>${l}</span></div>`).join('');
+  $('#last-run').textContent = S.lastRun?.finishedAt ? 'Last search: ' + new Date(S.lastRun.finishedAt).toLocaleString() : 'No searches yet. The button above is ready when you are.';
   $('#report-link').hidden = !S.hasReport;
   const fits = T.fits || 0;
   $('#nav-count').hidden = !fits; $('#nav-count').textContent = fits;
 }
 
 // ---------- run (shared with onboarding)
-const PHASES = ['Searching job sites', 'Quick filter', 'Reading jobs with AI', 'Applications', 'Report'];
+const PHASES = ['Searching job sites', 'Quick filter', 'Reading jobs with AI', 'Preparing emails', 'Your shortlist'];
+// Light "while I search" lines for waiting screens (docs/VOICE.md: jokes are on the job market, never on the user).
+const WAIT_LINES = [
+  'Spotting the "entry level, 5+ years required" ones.',
+  'Reading the fine print so you don\'t have to.',
+  'Doing the scrolling. You do the deciding.',
+  'Recruiters ghost. I don\'t. Still here, still searching.',
+  'Looking past every "competitive salary" for an actual number.',
+  'Skipping the obvious scams. You\'re welcome.',
+  'Reading postings like a person would, not just matching keywords.',
+  'No cover letters were harmed in this search.',
+  'Checking which "fast-paced environments" are actually a good fit.',
+  'Flying past the duplicates so you see each job once.',
+];
+const waitLine = () => WAIT_LINES[Math.floor(Date.now() / 14000) % WAIT_LINES.length];
 function parseRun(lines) {
   const st = { phase: 0, srcTotal: 0, srcDone: 0, sites: 0, jobs: 0, fresh: 0, aiDone: 0, aiTotal: 0, fits: 0, maybes: 0, toAi: 0 };
   for (const l of lines) {
@@ -200,11 +216,11 @@ function phaseChips(st, finished) {
   return PHASES.map((p, i) => `<span class="phase ${finished || st.phase > i + 1 ? 'done' : st.phase === i + 1 ? 'now' : ''}">${p}</span>`).join('');
 }
 function statusLine(st) {
-  if (st.phase <= 1) return st.srcTotal ? `Searching ${st.sites.toLocaleString()} job sites… ${st.srcDone} of ${st.srcTotal} sources done, ${st.jobs.toLocaleString()} jobs seen` : 'Warming up…';
-  if (st.phase === 2) return 'Throwing out the obvious no-gos (free, no AI)…';
-  if (st.phase === 3) return st.aiTotal ? `Reading postings with AI: batch ${st.aiDone} of ${st.aiTotal}` : `Reading ${st.toAi || 'the best'} postings with AI…`;
-  if (st.phase === 4) return 'Preparing applications…';
-  return 'Writing your report…';
+  if (st.phase <= 1) return st.srcTotal ? `Searching ${st.sites.toLocaleString()} job sites… ${st.srcDone} of ${st.srcTotal} groups done, ${st.jobs.toLocaleString()} jobs seen` : 'Stretching my wings…';
+  if (st.phase === 2) return 'Tossing out the obvious no-gos…';
+  if (st.phase === 3) return st.aiTotal ? `Reading postings with AI: part ${st.aiDone} of ${st.aiTotal}` : `Reading the ${st.toAi ? st.toAi.toLocaleString() + ' most promising' : 'most promising'} postings with AI…`;
+  if (st.phase === 4) return 'Writing your application emails…';
+  return 'Putting your shortlist together…';
 }
 function colorLog(lines) {
   return lines.map((l) => {
@@ -218,7 +234,7 @@ function colorLog(lines) {
 async function startRun() {
   try { await api('/api/run', { json: {} }); showTab('home'); pollRun(); }
   catch (e) {
-    if (e.status === 429 && window.Hosted?.on && /runs? for today|today's run/.test(e.message)) return Hosted.upgrade(e.message);
+    if (e.status === 429 && window.Hosted?.on && /(runs?|search(es)?) for today|today's (run|search)/.test(e.message)) return Hosted.upgrade(e.message);
     toast(e.status === 409 ? "I'm already on it. Watch the progress on Home." : e.message); if (e.status === 409) pollRun();
   }
 }
@@ -226,7 +242,7 @@ $('#run-btn').onclick = startRun;
 $('#jobs-run').onclick = startRun;
 function setAgent(on) {
   $('#agent-dot').classList.toggle('on', on); $('#orb').classList.toggle('live', on);
-  $('#agent-text').textContent = on ? 'Agent is hunting…' : 'Agent is resting';
+  $('#agent-text').textContent = on ? 'Snidget is hunting…' : 'Snidget is resting';
 }
 async function pollRun() {
   let r;
@@ -241,14 +257,18 @@ async function pollRun() {
   $('#run-phases').innerHTML = phaseChips(st, !r.running && r.exitCode === 0);
   $('#run-btn').disabled = r.running; $('#jobs-run').disabled = r.running;
   $('#run-btn').textContent = r.running ? 'Hunting… (a few minutes)' : 'Find jobs now';
-  if (r.running) { $('#run-title').textContent = r.waitingForAi ? 'The AI is reading your jobs (can take up to an hour). You can close this page. I keep going without you.' : r.status === 'queued' ? "You're in the queue. I'll start in a moment." : statusLine(st); return setTimeout(pollRun, 1500); }
+  if (r.running) {
+    $('#run-title').textContent = r.waitingForAi ? 'The AI is reading your jobs (this can take up to an hour). You can close this page. I keep going without you.' : r.status === 'queued' ? "You're next in line. I'll start in a moment." : statusLine(st);
+    $('#last-run').textContent = waitLine();
+    return setTimeout(pollRun, 1500);
+  }
   if (r.exitCode === 0) {
-    $('#run-title').textContent = st.fits || st.maybes ? `Done. ${st.fits} good fits and ${st.maybes} maybes this round.` : 'Done. Nothing new that fits this time. I\'ll keep checking.';
-    if (pollRun.live) toast('Done! Your jobs are in the Jobs tab.');
+    $('#run-title').textContent = st.fits || st.maybes ? `Back from the hunt: ${st.fits} good fit${st.fits === 1 ? '' : 's'} and ${st.maybes} maybe${st.maybes === 1 ? '' : 's'} this round.` : "Back from the hunt. Nothing new worth bringing back this time. I'll keep checking.";
+    if (pollRun.live) toast(st.fits || st.maybes ? 'Done! Your jobs are in the Jobs tab.' : "Done. Nothing new this time, but I'll keep looking.");
   } else if (r.exitCode !== null) {
-    $('#run-title').textContent = 'That run hit a problem. The log below says what happened.';
+    $('#run-title').textContent = 'That search hit a problem. The details below say what happened.';
     card.querySelector('details').open = true;
-    if (pollRun.live) toast('The run stopped with an error. Check the log on Home.');
+    if (pollRun.live) toast('The search stopped with an error. The details are on Home.');
   }
   pollRun.live = false;
   refresh().catch(() => {});
@@ -262,11 +282,11 @@ async function loadJobs() {
   catch (e) { $('#job-list').innerHTML = `<div class="card empty"><h3>I couldn't load your jobs.</h3><p>${esc(e.message)}</p><button class="btn ghost" onclick="loadJobs()">Try again</button></div>`; }
 }
 const EMPTY = {
-  fits: ['No good fits yet', "Press the button and I'll search about 2,700 sites for you. The first run takes a few minutes.", true],
-  maybe: ['No maybes right now', "Maybes are jobs that could work but have a catch. None at the moment."],
+  fits: ['No good fits yet', "Press the button and I'll search about 2,700 sites for you. The first search takes a few minutes.", true],
+  maybe: ['No maybes right now', 'Maybes are jobs that could work but have a catch, like one missing skill. None at the moment.'],
   drafts: ['No drafts', 'When you pick "Prepare emails in my Gmail Drafts" in Settings, the ready emails show up here.'],
-  applied: ['Nothing tracked yet', 'Press "I applied" on any job and it moves here, so you can follow each stage.'],
-  hidden: ['Nothing hidden', "Jobs you hide land here. You can bring them back any time."],
+  applied: ['Nothing tracked yet', 'Press "I applied" on any job and it moves here, so you can follow every stage. No spreadsheet needed.'],
+  hidden: ['Nothing hidden', 'Jobs you hide land here, in case you change your mind. Bring them back any time.'],
 };
 // Friendly reason when the last run found no job to read (never a silent empty page).
 function noMatchExplain() {
@@ -312,12 +332,12 @@ function renderJobs() {
   $$('#job-list [data-mark]').forEach((b) => (b.onclick = async () => {
     try {
       await api('/api/jobs/mark', { json: { jobId: b.dataset.id, mark: b.dataset.mark || null } });
-      toast(b.dataset.mark === 'applied' ? 'Nice. Moved to My applications. Good luck!' : b.dataset.mark === 'hidden' ? "Hidden. I won't show it again." : 'Moved back.');
+      toast(b.dataset.mark === 'applied' ? 'Nice one. Moved to My applications. Fingers crossed they actually reply.' : b.dataset.mark === 'hidden' ? "Hidden. I won't show it again." : 'Moved back.');
       loadJobs(); refresh();
     } catch (e) { toast(e.message); }
   }));
   $$('#job-list [data-stage]').forEach((sel) => (sel.onchange = async () => {
-    try { await api('/api/jobs/mark', { json: { jobId: sel.dataset.stage, mark: sel.value } }); toast(sel.value === 'offer' ? 'An offer! Congrats.' : 'Stage: ' + STAGES[sel.value]); loadJobs(); }
+    try { await api('/api/jobs/mark', { json: { jobId: sel.dataset.stage, mark: sel.value } }); toast({ offer: 'An offer! Congratulations, you earned this.', interviewing: "An interview! You've got this.", rejected: 'Their loss. Marked as Rejected. On to the next one.' }[sel.value] || 'Stage: ' + STAGES[sel.value]); loadJobs(); }
     catch (e) { toast(e.message); }
   }));
 }
@@ -454,7 +474,7 @@ $('#profile-form').onsubmit = async (e) => {
   e.preventDefault();
   const p = readProfileForm();
   if (!p.preferences.workModes.length) return toast('Pick at least one way of working: remote, hybrid or office.');
-  try { await api('/api/profile', { json: withZone(p) }); DIRTY.delete('#profile-form'); toast('Saved. Your next run uses this.'); refresh(); } catch (err) { toast(err.message); }
+  try { await api('/api/profile', { json: withZone(p) }); DIRTY.delete('#profile-form'); toast('Saved. Your next search uses this.'); refresh(); } catch (err) { toast(err.message); }
 };
 $('#redo-onb').onclick = () => startOnboarding(true);
 $('#cv-file').onchange = async (e) => {
@@ -463,13 +483,13 @@ $('#cv-file').onchange = async (e) => {
   $('#cv-busy').hidden = false; $('#cv-btn').classList.add('disabled');
   try {
     const r = await uploadCv(file);
-    toast(r.filled ? 'Done. I filled in your profile from the CV. Have a look and fix anything I got wrong.' : r.warning, 6000);
+    toast(r.filled ? 'Done. I filled in your profile from your CV. Have a look and fix anything I got wrong.' : r.warning, 6000);
     DIRTY.delete('#profile-form'); await refresh();
   } catch (err) { toast(err.message, 6000); }
   finally { $('#cv-busy').hidden = true; $('#cv-btn').classList.remove('disabled'); e.target.value = ''; }
 };
 async function uploadCv(file) {
-  if (file.size > 15 * 1024 * 1024) throw new Error("That file is over 15 MB. Try a smaller PDF (export it again from Word or Google Docs).");
+  if (file.size > 10 * 1024 * 1024) throw new Error("That file is over 10 MB. Try a smaller PDF (export it again from Word or Google Docs).");
   if (!/pdf$/i.test(file.type) && !/\.pdf$/i.test(file.name)) throw new Error("I can only read PDF files for now. In Word or Google Docs: File → Download → PDF.");
   return api('/api/cv', { body: await file.arrayBuffer() });
 }
@@ -582,10 +602,10 @@ async function connectGmail(btn = $('#gmail-btn')) {
   finally { waiting = false; btn.disabled = false; btn.textContent = old; $$('#auth-link,.auth-link').forEach((x) => (x.hidden = true)); refresh().catch(() => {}); }
 }
 $('#sched-on').onclick = async () => {
-  try { await api('/api/schedule', { json: { time: $('#sched-time').value, timezone: TZ } }); toast(`Daily run on. See you at ${$('#sched-time').value}.`); refresh(); } catch (err) { toast(err.message); }
+  try { await api('/api/schedule', { json: { time: $('#sched-time').value, timezone: TZ } }); toast(`Daily search on. See you at ${$('#sched-time').value}.`); refresh(); } catch (err) { toast(err.message); }
 };
 $('#sched-off').onclick = async () => {
-  try { await api('/api/schedule', { method: 'DELETE' }); toast('Daily run turned off.'); refresh(); } catch (e) { toast(e.message); }
+  try { await api('/api/schedule', { method: 'DELETE' }); toast('Daily search turned off. Turn it back on any time.'); refresh(); } catch (e) { toast(e.message); }
 };
 
 // ---------- accessibility + small "?" hints

@@ -271,7 +271,7 @@ test('Max plan (id "pro", $23.99): bigger AI allowance, 2 runs a day, limits sta
   assert.notEqual(second.row.status, 'canceled', 'a second run the same day is allowed on Max');
   const third = await next('mx3');
   assert.equal(third.row.status, 'canceled', 'but not a third');
-  assert.match(third.row.error, /used your 2 runs for today/);
+  assert.match(third.row.error, /used your 2 searches for today/);
   assert.ok(!/upgrade/i.test(third.row.error), 'the top plan is not told to upgrade');
 
   // the settings API clamps to Max, not to Free

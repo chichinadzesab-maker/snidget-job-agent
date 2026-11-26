@@ -14,7 +14,9 @@ export interface PlanRow {
 export interface UsageRow { candidates: number; ai_jobs: number; drafts: number; sends: number }
 
 const arr = (v: unknown): string[] => (Array.isArray(v) ? v.map(String).map((s) => s.trim()).filter(Boolean) : []);
-const str = (v: unknown, max = 5000): string => (typeof v === 'string' ? v.slice(0, max) : '');
+/** Control characters (except tab and newline) are dropped: Postgres refuses NUL (0x00), and the others only cause trouble. */
+const clean = (v: string) => v.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '');
+const str = (v: unknown, max = 5000): string => (typeof v === 'string' ? clean(v).slice(0, max) : '');
 const WORK_MODES: WorkMode[] = ['remote', 'hybrid', 'onsite'];
 
 export function profileFromRow(r: any): Profile {
@@ -50,7 +52,7 @@ export function profileToRow(p: any): Record<string, unknown> {
   const prefs = p?.preferences ?? {};
   const loc = p?.location ?? {};
   const modes = arr(prefs.workModes).filter((m): m is WorkMode => WORK_MODES.includes(m as WorkMode));
-  const cap = (a: string[], n = 100) => a.slice(0, n).map((s) => s.slice(0, 300));
+  const cap = (a: string[], n = 100) => a.slice(0, n).map((s) => clean(String(s)).trim().slice(0, 300)).filter(Boolean);
   return {
     name: str(p?.name, 200), phone: str(p?.phone, 100) || null, linkedin: str(p?.linkedin, 500) || null,
     website: str(p?.website, 500) || null, country: str(loc.country, 100), city: str(loc.city, 100) || null,

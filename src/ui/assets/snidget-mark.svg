@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- TEMPORARY MARK. The real logo goes here: replace the contents of <symbol id="snidget-mark"> (keep the id and the 32x32 viewBox).
+       Every page and the flight animation use it via <use href="…/snidget-mark.svg#snidget-mark">, so nothing else changes.
+       Faces right (the direction it flies). -->
+  <symbol id="snidget-mark" viewBox="0 0 32 32">
+    <defs>
+      <linearGradient id="snidget-mark-g" x1="4" y1="6" x2="28" y2="27" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#7c5cff"/><stop offset="1" stop-color="#22d3ee"/>
+      </linearGradient>
+    </defs>
+    <path d="M14.2 12.6C11.4 7.9 6.6 6.4 2.6 8.3c2.1 1.2 3.4 3.3 4.1 6.1" fill="none" stroke="url(#snidget-mark-g)" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="17.5" cy="18" r="9.5" fill="url(#snidget-mark-g)"/>
+    <path d="M10.5 16.6c2.9.9 5 .4 6.6-1.6" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="1.6" stroke-linecap="round"/>
+    <circle cx="21.6" cy="16.2" r="2.7" fill="#0a0b12"/>
+    <circle cx="22.4" cy="15.4" r=".95" fill="#fff"/>
+  </symbol>
+  <use href="#snidget-mark" width="32" height="32"/>
+</svg>

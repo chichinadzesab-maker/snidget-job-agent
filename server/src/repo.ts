@@ -83,8 +83,8 @@ export function runLimitMessage(planId: string, runsPerDay: number, now: Date = 
   const mins = Math.max(1, Math.ceil((next - now.getTime()) / 60000));
   const h = Math.floor(mins / 60), m = mins % 60;
   const when = h >= 1 ? `about ${h} hour${h === 1 ? '' : 's'}${h < 3 && m >= 15 ? ` ${m} min` : ''}` : `${m} minute${m === 1 ? '' : 's'}`;
-  return `You've used ${runsPerDay === 1 ? "today's run" : `your ${runsPerDay} runs for today`}. Your next run is ready in ${when} (at midnight UTC).` +
-    (planId === 'free' ? ' Want more runs? You can upgrade any time on the Account tab.' : '');
+  return `You've used ${runsPerDay === 1 ? "today's search" : `your ${runsPerDay} searches for today`}. Your next one is ready in ${when} (at midnight UTC). Your jobs stay right where they are.` +
+    (planId === 'free' ? ' Want more each day? You can upgrade any time on the Account tab.' : '');
 }
 
 /** Jobs this user's AI has not judged and that are not waiting in an AI request.

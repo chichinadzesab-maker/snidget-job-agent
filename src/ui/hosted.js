@@ -14,7 +14,7 @@ const Hosted = {
     document.documentElement.classList.add('hosted');
     $('#nav-account').hidden = false;
     $('#ai-card').hidden = true;
-    $('#sched-card .hint').textContent = "I run every day at this hour in your time zone, even when your computer is off.";
+    $('#sched-card .hint').textContent = 'I search every day at this hour in your time zone, even when your computer is off.';
     this.renderPlanBox();
     // Online, "email me" is the daily digest (sent by us, not from the user's Gmail).
     const rt = $('#report-toggle-text');
@@ -45,7 +45,7 @@ const Hosted = {
     box.innerHTML = `<div class="plan-box"><div class="plan-top"><span class="plan-badge ${paid ? 'paid' : ''}">${esc(p.name || 'Free')}</span>
       ${paid ? '' : '<button class="link" id="plan-up" type="button">Upgrade</button>'}</div>
       ${this.meter('Jobs I read today', u.aiJobs || 0, p.maxAiJobsPerDay)}
-      ${this.meter('Runs today', u.runs || 0, p.runsPerDay)}</div>`;
+      ${this.meter('Searches today', u.runs || 0, p.runsPerDay)}</div>`;
     $('#plan-up')?.addEventListener('click', () => this.upgrade());
   },
 
@@ -57,7 +57,7 @@ const Hosted = {
     const gm = !!this.me?.features?.gmailSending; // Gmail drafts/sending are only advertised once they are really live
     const perks = (p) => [
       p.maxAiJobsPerDay ? `${p.maxAiJobsPerDay} jobs read by AI a day` : '',
-      p.runsPerDay ? `${p.runsPerDay} run${p.runsPerDay === 1 ? '' : 's'} a day` : '',
+      p.runsPerDay ? `${p.runsPerDay} full search${p.runsPerDay === 1 ? '' : 'es'} a day` : '',
       'One-click "Open in Gmail" emails',
       'Daily email with your best fits',
       'Tracker for jobs you applied to',
@@ -84,7 +84,7 @@ const Hosted = {
     $$('[data-buy]', d).forEach((b) => (b.onclick = () => this.checkout(b.dataset.buy, b)));
   },
   async checkout(planId, btn) {
-    if (btn) { btn.disabled = true; btn.textContent = 'Opening checkout…'; }
+    if (btn) { btn.dataset.label ||= btn.textContent; btn.disabled = true; btn.textContent = 'Opening checkout…'; }
     try {
       const c = await api('/api/billing/checkout', { json: { planId } });
       if (c.kind === 'redirect') { location.href = c.url; return; }
@@ -97,7 +97,7 @@ const Hosted = {
         this.waitForPlan();
       }
     } catch (e) { toast(e.message, 6000); }
-    finally { if (btn) { btn.disabled = false; btn.textContent = 'Choose plan'; } }
+    finally { if (btn) { btn.disabled = false; btn.textContent = btn.dataset.label || 'Choose plan'; } }
   },
   /** Access is granted by the payment webhook, so poll until the plan changes. */
   async waitForPlan() {
@@ -123,7 +123,7 @@ const Hosted = {
           <p class="hint" style="margin-top:0">${paid ? `${money(p.priceCents)} a month. ` : 'Free forever, no card needed. '}${end ? (s.cancelAtPeriodEnd ? `Ends on ${end}. You won't be charged again.` : `Next charge on ${end}.`) : ''}</p>
           ${this.meter('Jobs I read today', u.aiJobs || 0, p.maxAiJobsPerDay)}
           ${this.meter('Runs today', u.runs || 0, p.runsPerDay)}
-          <p class="note" style="margin:0 0 8px">Daily limits start fresh tomorrow. <button type="button" class="q" data-hint="Your plan sets how many jobs I can read and how many times I can search each day. Good fits you already have are never taken away." aria-label="What are daily limits?">?</button></p>
+          <p class="note" style="margin:0 0 8px">Daily limits start fresh tomorrow. <button type="button" class="q" data-hint="Your plan sets how many jobs I can read and how many full searches I can do each day. Good fits you already have are never taken away." aria-label="What are daily limits?">?</button></p>
           ${u.drafts ? this.meter('Drafts today', u.drafts, p.maxDraftsPerDay) : ''}
           <div class="btns" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px">
             <button class="btn" id="acc-up">${paid ? 'Change plan' : 'See plans'}</button>
@@ -139,7 +139,7 @@ const Hosted = {
           <p class="hint" style="margin-top:0">Quick answers to common questions.</p>
           <a class="btn ghost" id="acc-help" href="/help.html" target="_blank" rel="noopener">Open Help</a>
           <h2 style="margin-top:26px">Your data</h2>
-          <p class="hint" style="margin-top:0">Download everything I keep about you as one file: profile, settings, jobs, marks and runs. No passwords or tokens.</p>
+          <p class="hint" style="margin-top:0">Download everything I keep about you as one file: profile, settings, jobs, marks and search history. No passwords or sign-in keys.</p>
           <button class="btn ghost" id="acc-export">Download my data</button>
         </div>
       </div>

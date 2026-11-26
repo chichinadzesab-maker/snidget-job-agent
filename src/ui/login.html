@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="auto-theme">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,33 +7,35 @@
 <meta name="color-scheme" content="dark light">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' x2='1'%3E%3Cstop stop-color='%237c5cff'/%3E%3Cstop offset='1' stop-color='%2322d3ee'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='9' fill='url(%23g)'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%2307080f'/%3E%3C/svg%3E">
 <script>try { var t = localStorage.getItem('scoutly.theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
-<link rel="stylesheet" href="/app/ui/app.css">
+<link rel="stylesheet" href="/app/ui/tokens.css"><link rel="stylesheet" href="/app/ui/app.css">
 <style>
-  .auth{min-height:100vh;display:grid;grid-template-columns:1.05fr 1fr}
-  .auth .art{position:relative;overflow:hidden;background:url(/app/ui/assets/night-laptop.jpg) 30% 40%/cover;display:flex;align-items:flex-end;padding:40px}
-  .auth .art:before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(7,8,15,.2),rgba(7,8,15,.92)),linear-gradient(120deg,rgba(124,92,255,.4),rgba(34,211,238,.15))}
-  .auth .art>*{position:relative;color:#eceefb}
-  .auth .art h1{font-size:clamp(1.8rem,3.4vw,2.8rem);max-width:520px}
-  .auth .art ul{list-style:none;padding:0;margin:18px 0 0;display:grid;gap:8px;color:#c9cdea}
-  .auth .art li:before{content:"✓";color:#34d399;font-weight:800;margin-right:10px}
+  .auth{min-height:100vh;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
+  .auth .art{position:relative;overflow:hidden;background:radial-gradient(70% 60% at 45% 40%,var(--c1-soft),transparent 75%),var(--bg2);border-right:1px solid var(--line);display:flex;flex-direction:column;justify-content:center;padding:48px clamp(24px,5vw,72px);gap:28px}
+  .auth .art h1{font-size:clamp(1.8rem,3.2vw,2.7rem);max-width:520px;letter-spacing:-.04em;line-height:1.08;margin:0}
+  .auth .art .flight{max-width:560px;margin:0 -8px}
+  .auth .art ul{list-style:none;padding:0;margin:22px 0 0;display:grid;gap:10px;color:var(--mut);font-size:.92rem}
+  .auth .art li{display:flex;gap:12px;align-items:center}
+  .auth .art li:before{content:"";width:9px;height:5px;margin:0 3px 3px;border-left:1.5px solid var(--c3);border-bottom:1.5px solid var(--c3);transform:rotate(-45deg);flex:none}
   .auth .form{display:flex;align-items:center;justify-content:center;padding:32px 20px}
-  .auth .box{width:100%;max-width:400px}
-  .auth .logo{padding:0 0 26px}
-  .auth h2{font-size:1.6rem}
-  .auth .or{display:flex;align-items:center;gap:12px;color:var(--mut);font-size:.85rem;margin:18px 0}
+  .auth .box{width:100%;max-width:380px}
+  .auth .logo{padding:0 0 36px}
+  .auth h2{font-size:1.5rem;font-weight:650;letter-spacing:-.03em}
+  .auth .or{display:flex;align-items:center;gap:12px;color:var(--faint);font-size:.8rem;margin:18px 0}
   .auth .or:before,.auth .or:after{content:"";flex:1;height:1px;background:var(--line)}
-  .auth .full{width:100%}
+  .auth .full{width:100%;height:42px}
   .auth .sent{text-align:center}
-  .auth .sent .ic{width:64px;height:64px;margin:0 auto 14px;border-radius:18px;background:var(--grad);display:grid;place-items:center;box-shadow:0 0 30px rgba(124,92,255,.5)}
-  .auth .small{font-size:.8rem;color:var(--mut);margin-top:22px}
-  @media (max-width:860px){.auth{grid-template-columns:1fr}.auth .art{min-height:230px;padding:24px}.auth .art ul{display:none}}
+  .auth .sent .ic{width:56px;height:56px;margin:0 auto 16px;border-radius:16px;background:var(--c1-soft);display:grid;place-items:center;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c1) 35%,transparent)}
+  .auth .sent .ic svg{stroke:var(--c1)}
+  .auth .small{font-size:.78rem;color:var(--faint);margin-top:24px;line-height:1.5}
+  .auth .small a{color:var(--mut)}
+  @media (max-width:860px){.auth{grid-template-columns:1fr}.auth .art{border-right:0;border-bottom:1px solid var(--line);padding:24px 20px 20px;gap:12px}.auth .art ul{display:none}.auth .art h1{font-size:1.5rem}.auth .form{align-items:flex-start;padding-top:28px}.auth .logo{padding-bottom:22px}}
 </style>
 </head>
 <body>
 <div class="auth">
-  <div class="art" role="img" aria-label="Person working on a laptop late at night">
+  <div class="art">
     <div>
-      <div class="kicker" style="color:#22d3ee">Your AI job agent</div>
+      <div class="kicker">Your AI job agent</div>
       <h1>About 2,700 job sites. One short list made for you.</h1>
       <ul>
         <li>Every job comes with the reason it fits</li>
@@ -41,6 +43,7 @@
         <li>Free plan, clear prices, cancel in two clicks</li>
       </ul>
     </div>
+    <div data-flight="demo"></div>
   </div>
   <div class="form">
     <div class="box" id="box">
@@ -59,9 +62,9 @@
         <p class="small">By continuing you confirm you are 18 or older and agree to the <a href="/terms.html">Terms</a> and <a href="/privacy.html">Privacy policy</a>. An AI service reads your CV to match jobs.</p>
       </div>
       <div id="step-sent" class="sent" hidden>
-        <div class="ic"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#06070d" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></div>
+        <div class="ic"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></div>
         <h2>Check your inbox</h2>
-        <p class="mut">I sent a sign-in link to <b id="sent-to"></b>. Open it on this device. It can take a minute; check spam too.</p>
+        <p class="mut">I sent a sign-in link to <b id="sent-to"></b>. Open it on this device. It can take a minute. Not there? Check your spam folder.</p>
         <p id="preview" hidden class="callout">Preview mode: no email is sent. <a id="preview-link" href="#">Open the sign-in link</a></p>
         <button class="link" id="again" type="button">Use another email</button>
       </div>
@@ -69,6 +72,7 @@
   </div>
 </div>
 <div id="toast" role="status"></div>
+<script src="/app/ui/scout.js"></script>
 <script>
 const $ = (s) => document.querySelector(s);
 const next = new URLSearchParams(location.search).get('next');
@@ -107,7 +111,7 @@ async function useSupabase() {
   // The free server naps when nobody uses it and needs up to a minute to wake up: wait calmly instead of failing.
   for (let i = 0, t0 = Date.now(); ; i++) {
     try { CFG = await j('/api/auth/config'); break; } catch {
-      if (Date.now() - t0 > 4000) err('Waking up the server… this takes up to a minute the first time.');
+      if (Date.now() - t0 > 4000) err('Waking up Snidget… this can take up to a minute. No need to reload.');
       if (Date.now() - t0 > 90000) { err("I can't reach the server right now. Please reload the page in a minute."); $('#go').disabled = true; return; }
       await wait(Math.min(8000, 1500 * (i + 1)));
     }
@@ -115,7 +119,7 @@ async function useSupabase() {
   err('');
   if (CFG.googleLogin) { $('#google').hidden = false; $('#or').hidden = false; }
   if (CFG.mode === 'supabase') { try { await useSupabase(); } catch (e) { err(e.message); } }
-  if (new URLSearchParams(location.search).has('used')) err('That sign-in link was already used. Enter your email and I will send a new one.');
+  if (new URLSearchParams(location.search).has('used')) err("That sign-in link was already used. Enter your email and I'll send a fresh one.");
 })();
 $('#google').onclick = async () => {
   if (!SB) return err('Google sign-in is not available right now. Use your email instead.');

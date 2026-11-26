@@ -91,6 +91,9 @@ async function production() {
  *  EXCLUDE_SOURCES="" (or a shorter list) after the owner has it. */
 export const DEFAULT_EXCLUDED = ['remotive', 'arbeitnow', 'adzuna', 'jooble', 'freelancer'];
 function pickSources() {
+  // Preview with fixture jobs (tests, design work, chaos testing): never download real jobs. That fetch takes minutes
+  // and a lot of CPU/RAM on the owner's PC; the 40 fixture jobs are enough.
+  if (process.env.PREVIEW_SEED === 'fixture' && process.env.FETCH_SOURCES === undefined) return [];
   const want = (process.env.FETCH_SOURCES ?? '').split(',').map((x) => x.trim()).filter(Boolean);
   const off = (process.env.EXCLUDE_SOURCES ?? DEFAULT_EXCLUDED.join(',')).split(',').map((x) => x.trim()).filter(Boolean);
   const list = want.length ? ALL_SOURCES.filter((x) => want.includes(x.name)) : ALL_SOURCES;

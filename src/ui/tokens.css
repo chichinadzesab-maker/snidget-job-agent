@@ -1,0 +1,74 @@
+/* Snidget design tokens: ONE source for the app (/app/ui/tokens.css), the login page and every site page.
+   Dark is the default. Light: [data-theme=light] (app toggle), or the OS setting on pages with <html class="auto-theme">.
+   Direction + rationale: design/DESIGN-DIRECTION.md */
+:root{
+  /* ink: page → raised surfaces */
+  --bg:#08090e;--bg2:#0c0d14;--card:#11131c;--card2:#151823;--raise:#1a1d2a;
+  --line:rgba(160,170,230,.10);--line2:rgba(160,170,230,.17);--line3:rgba(160,170,230,.26);
+  --hi:inset 0 1px 0 rgba(255,255,255,.045);
+  --text:#eceef8;--mut:#9aa0bd;--faint:#7d82a3;
+  /* brand + signal */
+  --c1:#7c5cff;--c2:#22d3ee;--c3:#34d399;--warn:#fbbf24;--bad:#fb7185;
+  --primary:#6847f5;--primary-hi:#7a5cff;--onPrimary:#fff;
+  --c1-soft:rgba(124,92,255,.14);--c2-soft:rgba(34,211,238,.12);--c3-soft:rgba(52,211,153,.12);--warn-soft:rgba(251,191,36,.12);
+  --grad:linear-gradient(120deg,#7c5cff,#22d3ee);
+  --input:#0b0c13;--chip:rgba(160,170,230,.07);--onGrad:#07080d;
+  --shadow:0 1px 2px rgba(0,0,0,.3);
+  --shadow2:0 24px 60px -12px rgba(0,0,0,.6),0 0 0 1px rgba(160,170,230,.12);
+  --glow1:rgba(124,92,255,.10);--glow2:rgba(34,211,238,.06);
+  /* type */
+  --sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI Variable Text","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --display:ui-sans-serif,system-ui,-apple-system,"Segoe UI Variable Display","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,"Cascadia Code","SF Mono",SFMono-Regular,Menlo,Consolas,monospace;
+  /* shape + motion */
+  --r1:6px;--r2:10px;--r3:14px;--r4:20px;--r:14px;
+  --ease:cubic-bezier(.2,.8,.2,1);--t1:.12s;--t2:.2s;--t3:.32s;
+  color-scheme:dark;
+}
+:root[data-theme=light]{
+  --bg:#f7f7fa;--bg2:#f0f1f6;--card:#ffffff;--card2:#ffffff;--raise:#f4f5f9;
+  --line:rgba(20,24,60,.09);--line2:rgba(20,24,60,.15);--line3:rgba(20,24,60,.24);
+  --hi:inset 0 1px 0 rgba(255,255,255,.8);
+  --text:#0f1222;--mut:#555b78;--faint:#62677f;
+  --c1:#5b3fe0;--c2:#0e7490;--c3:#047857;--warn:#a14a07;--bad:#be123c;
+  --primary:#5b3fe0;--primary-hi:#6a4ff0;
+  --c1-soft:rgba(91,63,224,.09);--c2-soft:rgba(14,116,144,.09);--c3-soft:rgba(4,120,87,.09);--warn-soft:rgba(161,74,7,.08);
+  --input:#fff;--chip:rgba(20,24,60,.05);
+  --shadow:0 1px 2px rgba(20,24,60,.06);
+  --shadow2:0 24px 60px -16px rgba(20,24,60,.25),0 0 0 1px rgba(20,24,60,.08);
+  --glow1:rgba(124,92,255,.07);--glow2:rgba(34,211,238,.05);
+  color-scheme:light;
+}
+@media (prefers-color-scheme:light){
+  :root.auto-theme:not([data-theme=dark]){
+    --bg:#f7f7fa;--bg2:#f0f1f6;--card:#ffffff;--card2:#ffffff;--raise:#f4f5f9;
+    --line:rgba(20,24,60,.09);--line2:rgba(20,24,60,.15);--line3:rgba(20,24,60,.24);
+    --hi:inset 0 1px 0 rgba(255,255,255,.8);
+    --text:#0f1222;--mut:#555b78;--faint:#62677f;
+    --c1:#5b3fe0;--c2:#0e7490;--c3:#047857;--warn:#a14a07;--bad:#be123c;
+    --primary:#5b3fe0;--primary-hi:#6a4ff0;
+    --c1-soft:rgba(91,63,224,.09);--c2-soft:rgba(14,116,144,.09);--c3-soft:rgba(4,120,87,.09);--warn-soft:rgba(161,74,7,.08);
+    --input:#fff;--chip:rgba(20,24,60,.05);
+    --shadow:0 1px 2px rgba(20,24,60,.06);
+    --shadow2:0 24px 60px -16px rgba(20,24,60,.25),0 0 0 1px rgba(20,24,60,.08);
+    --glow1:rgba(124,92,255,.07);--glow2:rgba(34,211,238,.05);
+    color-scheme:light;
+  }
+}
+
+/* ---------- the flight map (landing hero, app Home, first hunt; drawn by scout.js) */
+.flight{position:relative;width:100%;aspect-ratio:12/5;contain:layout paint}
+.flight svg.map{position:absolute;inset:0;width:100%;height:100%;display:block;overflow:visible}
+.flight .web line{stroke:var(--line);stroke-width:1;vector-effect:non-scaling-stroke}
+.flight .site{fill:var(--line3);transition:fill .6s var(--ease)}
+.flight .site.seen{fill:var(--c2)}
+.flight .site.catch{fill:var(--c3)}
+.flight .halo{fill:none;stroke:var(--c3);stroke-width:1.2;opacity:0;vector-effect:non-scaling-stroke;transform-box:fill-box;transform-origin:center}
+.flight .halo.on{animation:halo 1.6s var(--ease) forwards}
+@keyframes halo{0%{opacity:.9;transform:scale(.2)}100%{opacity:0;transform:scale(1.5)}}
+.flight .flown{fill:none;stroke:var(--c2);stroke-opacity:.16;stroke-width:1;stroke-dasharray:0 9999;vector-effect:non-scaling-stroke}
+.flight .trail{fill:none;stroke-width:2.2;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.flight .perch{fill:none;stroke:var(--line3);stroke-width:1;stroke-dasharray:2 3;vector-effect:non-scaling-stroke}
+.flight.idle .scout use{animation:breathe 4.5s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes breathe{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.5px)}}
+@media (prefers-reduced-motion:reduce){.flight .scout use,.flight .halo.on{animation:none!important}.flight .site{transition:none}}

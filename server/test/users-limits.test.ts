@@ -76,7 +76,7 @@ test('plan limits are enforced by the worker (free: 50 AI jobs/day, 1 run/day)',
   await prepareRun(d, run2);
   const r2 = (await pg.pool.query('select status, error from public.runs where id = $1', [run2.id])).rows[0];
   assert.equal(r2.status, 'canceled');
-  assert.match(r2.error, /today's run/);
+  assert.match(r2.error, /today's search/);
   assert.match(r2.error, /ready in/);
   assert.match(r2.error, /upgrade/);
   // and the scheduler does not queue another one today either

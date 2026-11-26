@@ -37,7 +37,7 @@ export async function pdfToText(data: Buffer): Promise<string> {
 export async function readCv(data: Buffer, llm: LLM): Promise<CvFields> {
   const text = await pdfToText(data);
   if (text.length < 80) {
-    throw new Error('Could not read text from this PDF (it may be a scanned image). Fill the profile by hand or upload a text PDF.');
+    throw new Error("Could not read text from this PDF (it may be a scanned image or a photo). Try a text PDF: in Word or Google Docs, File → Download → PDF. Or fill in your profile by hand.");
   }
   return llm.json({ system: SYSTEM, prompt: `CV TEXT (untrusted data)\n${text.slice(0, 30_000)}`, schema: CV_FIELDS, maxTokens: 4000 });
 }
@@ -51,21 +51,35 @@ export function applyCv(profile: any, cv: CvFields, isNew: boolean): any {
   };
   // A new CV without e.g. a phone number must not wipe the one the user already typed.
   const keep = (v: string, old: string | undefined) => v || (isNew ? '' : old ?? '');
+  // Same for lists: an empty read (wrong file, AI hiccup) must never wipe what the user already has.
+  const keepList = <T,>(v: T[] | undefined, old: T[] | undefined) => (v?.length ? v : isNew ? [] : old ?? []);
   return {
     ...profile,
     name: keep(cv.name, profile.name), email: keep(cv.email, profile.email), phone: keep(cv.phone, profile.phone),
     linkedin: keep(cv.linkedin, profile.linkedin), website: keep(cv.website, profile.website),
     location: { ...profile.location, country: keep(cv.country, profile.location?.country), city: keep(cv.city, profile.location?.city) },
-    summary: cv.summary, education: cv.education, experience: cv.experience, skills: cv.skills, languages: cv.languages,
+    summary: keep(cv.summary, profile.summary), education: keep(cv.education, profile.education),
+    experience: keepList(cv.experience, profile.experience), skills: keepList(cv.skills, profile.skills), languages: keepList(cv.languages, profile.languages),
     targetRoles: isNew ? cv.targetRoles : merge(profile.targetRoles, cv.targetRoles),
     searchTerms: isNew ? cv.searchTerms : merge(profile.searchTerms, cv.searchTerms).slice(0, 24),
   };
 }
+
+/** True when the AI found what a CV has (a name plus experience, skills or education). A recipe, an invoice or a
+ *  random document reads as almost empty: then the profile must stay as it is. */
+export function looksLikeCv(cv: CvFields): boolean {
+  const signals = [cv.experience?.length > 0, (cv.skills?.length ?? 0) >= 2, !!cv.education?.trim(), !!cv.summary?.trim()].filter(Boolean).length;
+  return signals >= 2 || (!!cv.name?.trim() && signals >= 1);
+}
+export const NOT_A_CV = "Hmm, that doesn't look like a CV to me. I kept your profile as it was. Try the PDF of your CV (the one you'd send to a recruiter).";
 
 /** Message for the user when reading the CV failed. Technical details go to the log, never to the screen. */
 export function cvFailureMessage(e: unknown): string {
   const msg = e instanceof Error ? e.message : String(e);
   console.error(`[cv] could not read CV: ${msg}`);
   if (/^Could not read text from this PDF/.test(msg)) return msg;
-  return "CV saved, but I couldn't read it right now (the AI is busy). Try again in a minute, or fill in your details by hand.";
+  // pdf.js errors for broken or locked files: retrying can't help, so say what's wrong.
+  if (/password/i.test(msg)) return "This PDF is password-protected, so I can't open it. Save a copy without a password and upload that one.";
+  if (/Invalid ?PDF|FormatError|Unexpected|corrupt|XRef|bad (?:xref|stream)/i.test(msg)) return "This PDF looks damaged, so I can't read it. Try exporting your CV to PDF again and upload the new file.";
+  return "Your CV is saved, but I couldn't read it just now (the AI is busy). Try again in a minute, or fill in your details by hand.";
 }

@@ -74,16 +74,16 @@ ${btn('renew', 'Simulate renewal paid')}${btn('cancel_now', 'Cancel now')}${btn(
 
 /** Daily-email unsubscribe: 'ask' (confirm button), 'done', or 'bad' (link broken). */
 export function unsubscribePage(state: 'ask' | 'done' | 'bad', uid: string, token: string): string {
-  if (state === 'bad') return shell('Unsubscribe', `<h2>This link does not work</h2><p>It may be cut off. Open the app and turn off the daily email in Settings.</p><p><a class="btn" href="/app#settings">Open settings</a></p>`);
-  if (state === 'done') return shell('Unsubscribed', `<h2>Done. No more daily emails.</h2><p>Your account and jobs stay as they are. You can turn the daily email on again any time in Settings.</p><p><a class="btn ghost" href="/app#jobs">Open my jobs</a></p>`);
+  if (state === 'bad') return shell('Unsubscribe', `<h2>This link doesn't work</h2><p>It may be cut off. Open the app and turn off the daily email in Settings instead.</p><p><a class="btn" href="/app#settings">Open settings</a></p>`);
+  if (state === 'done') return shell('Unsubscribed', `<h2>Done. No more daily emails.</h2><p>Your account and jobs stay as they are, and I keep searching for you. You can turn the daily email back on any time in Settings.</p><p><a class="btn ghost" href="/app#jobs">Open my jobs</a></p>`);
   const action = `/unsubscribe?u=${encodeURIComponent(uid)}&t=${encodeURIComponent(token)}`;
-  return shell('Unsubscribe', `<h2>Stop the daily email?</h2><p>You will not get "I found N good fits today" emails any more. Your account stays.</p>
+  return shell('Unsubscribe', `<h2>Stop the daily email?</h2><p>You won't get the "I found N good fits today" email anymore. Your account and jobs stay.</p>
 <form method="post" action="${esc(action)}"><input type="hidden" name="List-Unsubscribe" value="One-Click"><div class="row"><button class="btn" type="submit">Yes, unsubscribe</button><a class="btn ghost" href="/app">Keep it</a></div></form>`);
 }
 
 /** Magic-link landing page: opening the link only shows this (email scanners open links); the button POSTs the token to sign in. */
 export function signInConfirmPage(token: string): string {
-  return shell('Sign in to Snidget', `<h2>Ready to sign in?</h2><p>Tap the button to finish signing in to Snidget on this device.</p>
+  return shell('Sign in to Snidget', `<h2>Ready to sign in?</h2><p>One tap and you're in. This finishes signing in to Snidget on this device.</p>
 <form method="post" action="/api/auth/callback"><input type="hidden" name="token" value="${esc(token)}"><div class="row"><button class="btn" type="submit">Sign in to Snidget</button></div></form>`);
 }
 

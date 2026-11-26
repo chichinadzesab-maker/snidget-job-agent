@@ -83,9 +83,9 @@ export function loginEmail(b: EmailBrand, to: string, link: string): EmailMessag
   const html = layout(b.brand, `<h2 style="margin:0 0 10px;font-size:20px">Your sign-in link</h2>
 <p style="margin:0 0 18px;line-height:1.5">Press the button to sign in to ${esc(b.brand)}. The link works once and expires in 15 minutes.</p>
 <p><a href="${esc(link)}" style="display:inline-block;background:#6d5cff;color:#fff;text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:700">Sign in</a></p>
-<p style="font-size:13px;color:#77778a;line-height:1.5">If you did not ask for this, ignore this email. Nobody can sign in without the link.</p>`,
+<p style="font-size:13px;color:#77778a;line-height:1.5">Didn't ask for this? You can safely ignore this email. Nobody can sign in without the link.</p>`,
     `${esc(footerLine(b))}`);
-  const text = `Your ${b.brand} sign-in link (works once, expires in 15 minutes):\n${link}\n\nIf you did not ask for this, ignore this email.\n\n${footerLine(b)}`;
+  const text = `Your ${b.brand} sign-in link (works once, expires in 15 minutes):\n${link}\n\nDidn't ask for this? You can safely ignore this email.\n\n${footerLine(b)}`;
   return { to, subject: `Your ${b.brand} sign-in link`, html, text };
 }
 
@@ -101,7 +101,7 @@ export function digestEmail(b: EmailBrand, to: string, firstName: string, fits: 
 ${j.reasons ? `<div style="font-size:14px;line-height:1.45;margin-top:4px">${esc(j.reasons)}</div>` : ''}</td></tr>`).join('');
   const html = layout(b.brand, `<p style="margin:0 0 6px">${hi}</p>
 <h2 style="margin:0 0 12px;font-size:21px">${esc(subject)}${maybes ? ` <span style="font-weight:400;color:#77778a;font-size:15px">(+${maybes} maybe)</span>` : ''}</h2>
-<p style="margin:0 0 8px;line-height:1.5">${top.length < fits ? `Here are the best ${top.length}.` : 'Here they are.'} Each one has a short reason why it fits you.</p>
+<p style="margin:0 0 8px;line-height:1.5">${top.length < fits ? `Here are the best ${top.length}.` : 'Here they are.'} Each one comes with a short reason why it fits you.</p>
 <table style="width:100%;border-collapse:collapse;font-size:15px">${rows}</table>
 <p style="margin:20px 0 0"><a href="${esc(b.appUrl)}/app#jobs" style="display:inline-block;background:#6d5cff;color:#fff;text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:700">See all my jobs</a></p>`,
     `You get this because the daily email is on in your ${esc(b.brand)} settings.
