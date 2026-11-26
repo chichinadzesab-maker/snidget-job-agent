@@ -35,11 +35,12 @@ export function anthropic(model: string, injected?: Anthropic, pollMs = 30_000, 
   });
   return {
     name: `anthropic:${model}`,
-    async json({ system, prompt, schema, maxTokens }) {
+    async json({ system, prompt, schema, maxTokens, onUsage }) {
       const res = await c.messages.parse({
         ...baseParams(system, prompt, maxTokens),
         output_config: { effort: 'low', format: zodOutputFormat(schema) },
       });
+      onUsage?.({ inTok: (res.usage?.input_tokens ?? 0) + (res.usage?.cache_creation_input_tokens ?? 0) + (res.usage?.cache_read_input_tokens ?? 0), outTok: res.usage?.output_tokens ?? 0 });
       if (res.stop_reason === 'refusal') throw new Error('Claude declined this request');
       if (res.stop_reason === 'max_tokens') throw new Error('Claude answer was cut off (max_tokens)');
       if (!res.parsed_output) throw new Error('Claude returned no valid JSON');

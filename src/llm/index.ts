@@ -10,7 +10,7 @@ import { gemini } from './gemini.ts';
  *  gemini     : Google AI Studio (needs GEMINI_API_KEY) */
 export interface LLM {
   name: string;
-  json<S extends z.ZodType>(opts: { system: string; prompt: string; schema: S; maxTokens?: number }): Promise<z.infer<S>>;
+  json<S extends z.ZodType>(opts: { system: string; prompt: string; schema: S; maxTokens?: number; onUsage?: (u: { inTok: number; outTok: number }) => void }): Promise<z.infer<S>>;
   /** Optional bulk path (Anthropic Message Batches: 50% cheaper but slower). Map holds the value, or an Error to retry singly. */
   jsonMany?<S extends z.ZodType>(opts: { system: string; items: { id: string; prompt: string }[]; schema: S; maxTokens?: number; log?: (s: string) => void }): Promise<Map<string, z.infer<S> | Error>>;
 }

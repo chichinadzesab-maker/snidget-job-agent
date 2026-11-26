@@ -73,7 +73,9 @@ export function llmBackend(llm: LLM): AiBackend {
     kind: 'direct',
     model: llm.name,
     async single(system, prompt) {
-      return { value: await llm.json({ system, prompt, schema: RESULTS }), inTok: 0, outTok: 0 };
+      let inTok = 0, outTok = 0; // token counts feed the monthly AI budget guard (providers that do not report usage count as 0)
+      const value = await llm.json({ system, prompt, schema: RESULTS, onUsage: (u) => { inTok += u.inTok; outTok += u.outTok; } });
+      return { value, inTok, outTok };
     },
   };
 }

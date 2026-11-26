@@ -13,7 +13,7 @@ import { signHs256, verifyJwt, type JwtOptions } from './jwt.ts';
 import { planOut, profileFromRow, profileToRow, settingsFromRow, settingsToRow, type PlanRow } from './mappers.ts';
 import { loginPage, previewCheckoutPage, previewPortalPage } from './pages.ts';
 import { fakeId, handlePaddleEvent, portalUrl, priceForPlan, signPaddle, verifyPaddleSignature } from './paddle.ts';
-import { planFor, rateLimit, runLimitMessage, reportRows, runsToday, totals, usageToday } from './repo.ts';
+import { addUsage, planFor, rateLimit, runLimitMessage, reportRows, runsToday, totals, usageToday } from './repo.ts';
 import type { AuthAdmin, Storage } from './storage.ts';
 import { checkUnsubscribe, loginEmail, sendEmail, type Mailer } from './email.ts';
 import { canSendLogin } from './budget.ts';
@@ -571,7 +571,10 @@ export function createApp(d: AppDeps): http.RequestListener {
         }
         const { profile, isExample } = await profileJson(uid);
         try {
-          const cv = await readCv(data, d.llm());
+          // CV reads use the AI too: count their tokens for the monthly AI budget guard (server/src/budget.ts).
+          const base = d.llm(); let inTok = 0, outTok = 0;
+          const counted: typeof base = { ...base, json: (o: any) => base.json({ ...o, onUsage: (u: { inTok: number; outTok: number }) => { inTok += u.inTok; outTok += u.outTok; o.onUsage?.(u); } }) } as any;
+          const cv = await readCv(data, counted).finally(() => (inTok || outTok ? addUsage(pool, uid, { inTok, outTok }).catch(() => {}) : undefined));
           const filled = applyCv(profile, cv, isExample);
           const row = profileToRow(filled);
           const cols = Object.keys(row);
