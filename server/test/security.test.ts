@@ -89,12 +89,14 @@ test('account delete removes every row of the user in every table (and their CV 
     await pg.pool.query(`insert into public.matches (user_id, job_id, verdict, run_id) values ($1,'del:0','apply',$2)`, [u, run]);
     await pg.pool.query(`insert into public.applications (user_id, job_id, channel, status, run_id) values ($1,'del:0','unknown','listed',$2)`, [u, run]);
     await pg.pool.query(`insert into public.marks (user_id, job_id, mark) values ($1,'del:1','applied')`, [u]);
+    await pg.pool.query(`insert into public.match_feedback (user_id, job_id, vote, reason, title, company) values ($1,'del:0','down','level','Senior X','Y')`, [u]);
     await pg.pool.query(`insert into public.cv_files (user_id, storage_path, file_name, size_bytes) values ($1, $2, 'cv.pdf', 10)`, [u, `${u}/cv.pdf`]);
     await pg.pool.query(`select public.add_usage($1,1,1,0,0,10,1)`, [u]);
     await pg.pool.query(`insert into public.ai_requests (custom_id, run_id, user_id, job_ids) values ($1,$2,$3,'{del:2}')`, [`${run}-0`, run, u]);
     await pg.pool.query(`insert into public.daily_summaries (user_id, day, run_id) values ($1, current_date, $2)`, [u, run]);
     await pg.pool.query(`insert into public.oauth_states (state, user_id, verifier) values ($1,$2,'v')`, [`st-${u}`, u]);
     await pg.pool.query(`insert into public.rate_events (user_id, action) values ($1,'cv')`, [u]);
+    await pg.pool.query(`insert into public.analytics_events (name, user_id) values ('signed_up', $1)`, [u]);
     await pg.pool.query(`insert into public.prefilter_queue (user_id, job_id, score) values ($1,'del:2',3)`, [u]);
     await pg.pool.query(`insert into public.email_log (user_id, kind, to_email, provider, status) values ($1,'digest','x@example.com','outbox','outbox')`, [u]);
     await saveGmailConnection(pg.pool, cfg, u, 'g@gmail.com', 'tok');

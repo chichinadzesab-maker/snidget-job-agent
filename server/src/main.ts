@@ -218,9 +218,13 @@ async function seedJobs(pool: Pool) {
     const titles = ['Data Analyst', 'Python Developer', 'Marketing Manager', 'Graphic Designer', 'Customer Support Agent', 'Backend Engineer', 'Content Writer', 'Accountant'];
     const jobs = Array.from({ length: 40 }, (_, i) => makeJob({
       source: 'fixture', sourceId: String(i), workMode: 'remote', url: `https://boards.greenhouse.io/acme${i}/jobs/${i}`, applyUrl: `https://boards.greenhouse.io/acme${i}/jobs/${i}`,
-      title: `${titles[i % titles.length]} ${i}`, company: `Fixture Company ${i}`, locationText: 'Remote',
-      descriptionText: `We need a ${titles[i % titles.length].toLowerCase()} with python, sql, figma, marketing or support skills.`,
-      postedAt: new Date(Date.now() - 2 * 86_400_000).toISOString(),
+      title: `${titles[i % titles.length]} ${i}`, company: `Fixture Company ${i}`,
+      // Some variety so the job badges (salary, visa, remote anywhere, fresh) show up in the preview and browser tests.
+      locationText: i % 2 === 0 ? 'Remote - Worldwide' : i % 6 === 3 ? 'Remote - US' : 'Remote',
+      salary: i % 3 === 0 ? `$${70 + i}k - $${95 + i}k` : null,
+      descriptionText: `We need a ${titles[i % titles.length].toLowerCase()} with python, sql, figma, marketing or support skills.` +
+        (i % 4 === 1 ? ' We offer visa sponsorship for the right person.' : i % 5 === 2 ? ' No visa sponsorship.' : ''),
+      postedAt: new Date(Date.now() - (i % 3 === 1 ? 3 * 3_600_000 : 2 * 86_400_000)).toISOString(),
     }));
     const r = await upsertJobs(pool, jobs);
     log(`Fixture jobs: ${r.added} added.`);

@@ -1,0 +1,29 @@
+/* Default look for the "try it now" widget (src/ui/try-widget.js). Uses the site tokens; restyle freely, every part has a class. */
+.sn-try{max-width:760px;margin:0 auto;color:var(--text);font-family:var(--sans)}
+.sn-try-form{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:end;background:var(--card);border:1px solid var(--line2);border-radius:var(--r3);padding:14px;box-shadow:var(--shadow2)}
+.sn-try-label{grid-column:1/-1;font-weight:620;font-size:.95rem}
+.sn-try-label-where{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.sn-try-q,.sn-try-where{height:46px;border-radius:var(--r2);border:1px solid var(--line2);background:var(--input);color:var(--text);font:inherit;padding:0 14px;min-width:0}
+.sn-try-q:focus-visible,.sn-try-where:focus-visible,.sn-try-go:focus-visible,.sn-try-chip:focus-visible,.sn-try-cta:focus-visible,.sn-try-job-link:focus-visible{outline:2px solid var(--c2);outline-offset:2px}
+.sn-try-go{height:46px;padding:0 22px;border:0;border-radius:var(--r2);background:var(--primary);color:var(--onPrimary);font:inherit;font-weight:620;cursor:pointer;transition:background var(--t2),transform var(--t1)}
+.sn-try-go:hover{background:var(--primary-hi)}.sn-try-go:active{transform:translateY(1px)}.sn-try-go:disabled{opacity:.6;cursor:progress}
+.sn-try-chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 2px}
+.sn-try-chip{border:1px solid var(--line2);background:var(--chip);color:var(--mut);border-radius:999px;padding:6px 12px;font:inherit;font-size:.88rem;cursor:pointer;transition:color var(--t1),border-color var(--t1)}
+.sn-try-chip:hover{color:var(--text);border-color:var(--line3)}
+.sn-try-out{min-height:1px;margin-top:8px}
+.sn-try-headline{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px}
+.sn-try-count{font-family:var(--display);font-size:clamp(2.6rem,8vw,4.4rem);font-weight:650;letter-spacing:-.045em;line-height:1;font-variant-numeric:tabular-nums;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.sn-try-count-label{color:var(--mut)}
+.sn-try-msg{margin:.6em 0}.sn-try-error{color:var(--bad)}
+.sn-try[data-state=loading] .sn-try-loading{color:var(--mut);animation:sn-try-pulse 1.2s ease-in-out infinite}
+.sn-try-list{list-style:none;margin:14px 0;padding:0;display:grid;gap:10px}
+.sn-try-job{display:grid;gap:2px;background:var(--card);border:1px solid var(--line);border-radius:var(--r2);padding:12px 14px;opacity:0;transform:translateY(8px);transition:opacity var(--t3) var(--ease),transform var(--t3) var(--ease);transition-delay:calc(var(--i,0)*90ms)}
+.sn-try-job.is-in{opacity:1;transform:none}
+.sn-try-job-title{font-weight:620}.sn-try-job-link{text-decoration:none;color:var(--text)}.sn-try-job-link:hover .sn-try-job-title{text-decoration:underline}
+.sn-try-job-co{color:var(--text)}.sn-try-job-meta,.sn-try-job-snip{color:var(--mut);font-size:.88rem}
+.sn-try-note{color:var(--faint);font-size:.85rem}
+.sn-try-cta{display:inline-flex;align-items:center;height:44px;padding:0 20px;border-radius:var(--r2);background:var(--primary);color:var(--onPrimary);font-weight:620;text-decoration:none}
+.sn-try-cta:hover{background:var(--primary-hi);color:var(--onPrimary)}
+@keyframes sn-try-pulse{50%{opacity:.45}}
+@media (max-width:620px){.sn-try-form{grid-template-columns:1fr}.sn-try-go{width:100%}}
+@media (prefers-reduced-motion:reduce){.sn-try-job{opacity:1;transform:none;transition:none}.sn-try-loading{animation:none!important}}

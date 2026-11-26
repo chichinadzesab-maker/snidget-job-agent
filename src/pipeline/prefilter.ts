@@ -2,12 +2,14 @@ import type { Eligibility, Job, Profile, Settings } from '../types.ts';
 import { hasWord } from '../text.ts';
 import { ruleEligibility } from './eligibility.ts';
 import { titleExpandedScore, titleKeywords } from './keywords.ts';
+import { tasteNudge, type TasteItem } from './taste.ts';
 
 export interface Candidate { job: Job; score: number; ruleElig: Eligibility }
 export interface Rejected { job: Job; ruleElig: Eligibility; reason: string }
 
-/** Free keyword scoring: only the best few jobs go to the AI, which keeps cost near zero. */
-export function prefilter(jobs: Job[], profile: Profile, settings: Settings) {
+/** Free keyword scoring: only the best few jobs go to the AI, which keeps cost near zero.
+ *  taste (the user's thumbs up/down, taste.ts) only re-orders the kept jobs; it never drops one. */
+export function prefilter(jobs: Job[], profile: Profile, settings: Settings, taste: TasteItem[] | null = null) {
   const maxAgeMs = settings.limits.maxJobAgeDays * 86_400_000;
   const candidates: Candidate[] = [];
   const rejected: Rejected[] = [];
@@ -22,11 +24,12 @@ export function prefilter(jobs: Job[], profile: Profile, settings: Settings) {
       rejected.push({ job, ruleElig: eligibility, reason: why });
       continue;
     }
-    const score = keywordScore(job, profile, eligibility);
-    if (score <= 0) {
-      rejected.push({ job, ruleElig: eligibility, reason: score < 0 ? 'avoided title word' : 'no keyword match' });
+    const base = keywordScore(job, profile, eligibility);
+    if (base <= 0) {
+      rejected.push({ job, ruleElig: eligibility, reason: base < 0 ? 'avoided title word' : 'no keyword match' });
       continue;
     }
+    const score = Math.max(1, base + tasteNudge(job, taste)); // a thumbs down lowers a job, never removes it
     candidates.push({ job, score, ruleElig: eligibility });
   }
 

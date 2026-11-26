@@ -10,6 +10,7 @@ import { getLLM } from '../llm/index.ts';
 import { ANTHROPIC_KEY_FILE, anthropicKey } from '../llm/anthropic.ts';
 import { ALL_SOURCES } from '../sources/index.ts';
 import { regroupByScore } from '../report.ts';
+import { jobBadges, remoteRegion } from '../pipeline/badges.ts';
 import { forgetSkipped, lastRun, openDb, reportRows, setMark, totals } from '../db.ts';
 import { gmailAuth, openUrl } from '../gmail.ts';
 
@@ -142,6 +143,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
         salary: r.job.salary, url: r.job.url, source: r.job.source, score: r.score, verdict: r.verdict,
         eligibility: r.eligibility, reasons: r.reasons, missing: r.missing, channel: r.channel,
         status: r.status, target: r.target, mark: r.mark, foundAt: r.foundAt,
+        badges: jobBadges(r.job, { score: r.score }), remoteRegion: remoteRegion(r.job), // no thumbs up/down in the local app (yet)
       })));
     }
 

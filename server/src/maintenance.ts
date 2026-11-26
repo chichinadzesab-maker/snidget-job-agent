@@ -1,5 +1,6 @@
 import type { Config } from './config.ts';
 import type { Pool, Q } from './db.ts';
+import { purgeAnalytics } from './analytics.ts';
 
 // Keeps the database small enough for the Supabase Free plan (500 MB). Runs once a day (after the shared fetch,
 // or from the hourly tick when it is due). Everything is deleted in batches, so no statement runs for long.
@@ -69,6 +70,7 @@ export async function cleanupLogs(pool: Pool): Promise<Record<string, number>> {
     loginTokens: await n(`delete from public.login_tokens_used where expires_at < now()`),
     // "skip" answers are kept only so the AI does not judge the job again; their texts are not shown anywhere.
     skipTexts: await n(`update public.matches set reasons = null, missing = null where verdict = 'skip' and (reasons is not null or missing is not null) and created_at < now() - interval '3 days'`),
+    analytics: await purgeAnalytics(pool),
     usage: await n(`delete from public.usage_counters where day < (now() at time zone 'utc')::date - 400`),
     aiBatches: await n(`delete from public.ai_batches where status in ('processed','canceled') and created_at < now() - interval '30 days'
                           and not exists (select 1 from public.ai_requests r where r.batch_id = ai_batches.id)`),

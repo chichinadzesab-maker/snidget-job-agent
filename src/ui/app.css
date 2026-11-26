@@ -377,3 +377,68 @@ dialog.modal .close:hover{background:var(--chip)}
 .skip{position:absolute;left:12px;top:-60px;z-index:100;background:var(--card2);color:var(--text);border:1px solid var(--c2);border-radius:var(--r2);padding:8px 14px}
 .skip:focus{top:10px}
 main:focus{outline:none}
+
+/* =====================================================================================================
+   FEATURES: job badges, thumbs up/down, weekly progress  (docs/FEATURES-FEEDBACK-BADGES.md)
+   Self-contained section for the creative-director restyle: only tokens from tokens.css plus the three
+   --lux-* values below (a quiet champagne "metal" used ONLY on the first badge of a card).
+   ===================================================================================================== */
+:root{--lux-ink:#e3cf9f;--lux-m1:#f3e2b3;--lux-m2:#9c7f45;--lux-m3:#e8d29a;--lux-sheen:rgba(255,236,190,.09)}
+:root[data-theme=light]{--lux-ink:#6f5213;--lux-m1:#c9a95e;--lux-m2:#8a6a24;--lux-m3:#d9bd78;--lux-sheen:rgba(201,169,94,.10)}
+
+/* badges: hairline, small caps, max 3, most valuable first */
+.lux{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 0;padding:0;list-style:none}
+.lux-badge{position:relative;display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px 0 8px;border-radius:var(--r1);
+  border:1px solid var(--line2);color:var(--text);background:transparent;font:550 .8rem/1 var(--sans);font-variant-caps:all-small-caps;
+  letter-spacing:.055em;font-variant-numeric:tabular-nums lining-nums;white-space:nowrap}
+.lux-badge svg{flex:none;color:var(--mut)}
+.lux-badge.k-fit svg{color:var(--c3)}
+.lux-badge.k-salary{font-variant-caps:normal;font-size:.76rem;letter-spacing:.02em;font-weight:600}
+/* the top badge: thin metal edge + a still sheen. No glow, no motion. */
+.lux-badge.top{border-color:transparent;color:var(--lux-ink);
+  background:linear-gradient(115deg,transparent 28%,var(--lux-sheen) 48%,transparent 66%) padding-box,
+             linear-gradient(var(--card),var(--card)) padding-box,
+             linear-gradient(135deg,var(--lux-m1),var(--lux-m2) 45%,var(--lux-m3) 75%,var(--lux-m2)) border-box}
+.lux-badge.top svg{color:var(--lux-ink)}
+@media (forced-colors:active){.lux-badge,.lux-badge.top{border:1px solid CanvasText;background:none}}
+
+/* thumbs: quiet until used; the pressed state says it in shape (filled) and colour */
+.thumbs{display:inline-flex;gap:2px;margin-left:auto}
+.thumb{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:var(--r2);border:0;background:none;color:var(--faint);cursor:pointer;
+  transition:color var(--t1) var(--ease),background var(--t1) var(--ease)}
+.thumb:hover{color:var(--text);background:var(--chip)}
+.thumb.down svg{transform:scaleY(-1)}
+.thumb[aria-pressed=true]{background:var(--chip);box-shadow:inset 0 0 0 1px var(--line2)}
+.thumb.up[aria-pressed=true]{color:var(--c3);background:var(--c3-soft);box-shadow:none}
+.thumb.down[aria-pressed=true]{color:var(--text)}
+.thumb[aria-pressed=true] svg{fill:currentColor;fill-opacity:.18}
+.why-not{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px;padding:10px 12px;border-radius:var(--r2);background:var(--chip);
+  box-shadow:inset 0 0 0 1px var(--line);font-size:.84rem;color:var(--mut)}
+.why-not>span{margin-right:4px}
+.why-not small{color:var(--faint)}
+.chip-btn{height:30px;padding:0 11px;border-radius:var(--r1);border:1px solid var(--line2);background:var(--card);color:var(--text);font:inherit;font-size:.82rem;cursor:pointer}
+.chip-btn:hover{border-color:var(--line3)}
+.chip-btn[aria-pressed=true]{border-color:var(--c1);background:var(--c1-soft)}
+
+/* weekly progress on Home: one sentence, a small "N weeks in a row", eight quiet bars */
+.week{display:flex;align-items:center;gap:24px;padding:18px 22px;margin-bottom:14px}
+.week[hidden]{display:none}
+.week-txt{flex:1;min-width:0}
+.week .kicker{margin-bottom:6px}
+.week-line{margin:0;font:600 1.08rem/1.35 var(--display);letter-spacing:-.012em;color:var(--text)}
+.week .hint{margin:4px 0 0}
+.streak{display:inline-flex;align-items:center;height:22px;margin-left:6px;padding:0 9px;border-radius:999px;vertical-align:2px;
+  font:500 .72rem/1 var(--mono);color:var(--c3);background:var(--c3-soft)}
+.week-bars{display:grid;grid-template-columns:repeat(8,10px);grid-template-rows:48px auto;column-gap:6px;row-gap:6px;flex:none}
+.week-bars span{grid-row:1;display:flex;align-items:flex-end;height:48px}
+.week-bars i{display:block;width:100%;height:max(3px,var(--h));border-radius:3px;background:var(--line3)}
+.week-bars span.zero i{height:3px;background:var(--line2)}
+.week-bars span.now i{background:var(--c3)}
+.week-bars small{grid-row:2;font:500 .64rem/1 var(--mono);color:var(--faint);white-space:nowrap}
+.week-bars small:first-of-type{grid-column:1/5}
+.week-bars small:last-of-type{grid-column:6/9;text-align:right}
+@media (max-width:640px){
+  .week{flex-direction:column;align-items:flex-start;gap:14px;padding:16px}
+  .thumbs{margin-left:0}
+}
+@media (prefers-reduced-motion:reduce){.thumb{transition:none}}

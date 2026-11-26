@@ -3,6 +3,7 @@ import type { Candidate, Rejected } from '../../src/pipeline/prefilter.ts';
 import type { ApplyChannel, Job, MatchResult } from '../../src/types.ts';
 import zlib from 'node:zlib';
 import type { Q } from './db.ts';
+import { track } from './analytics.ts';
 import { jobFromRow, type PlanRow, type UsageRow } from './mappers.ts';
 
 // Postgres versions of the functions in src/db.ts, always scoped to one user.
@@ -176,6 +177,7 @@ export async function saveApplication(q: Q, uid: string, runId: number, jobId: s
      on conflict (user_id, job_id) do update set channel = excluded.channel, status = excluded.status, target = excluded.target,
        gmail_id = excluded.gmail_id, run_id = excluded.run_id, created_at = now()`,
     [uid, jobId, channel, status, target, gmailId, runId]);
+  if (status === 'sent' || status === 'drafted') await track(q, 'job_applied', uid, { how: status });
 }
 
 /** Same rows as src/db.ts reportRows. runIds = null means all runs. */

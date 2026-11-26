@@ -89,7 +89,8 @@ test('end to end: 2 users, 50 fake jobs, shared fetch -> per-user prefilter -> p
   const jobs = await api.call('GET', '/api/jobs', { token: ta });
   assert.equal(jobs.status, 200);
   assert.equal(jobs.json.length, aApply + await count(a, 'maybe'));
-  assert.deepEqual(Object.keys(jobs.json[0]).sort(), ['channel', 'company', 'eligibility', 'foundAt', 'id', 'location', 'mark', 'missing', 'reasons', 'salary', 'score', 'source', 'status', 'target', 'title', 'url', 'verdict', 'workMode'].sort());
+  assert.deepEqual(Object.keys(jobs.json[0]).sort(), ['channel', 'company', 'eligibility', 'foundAt', 'id', 'location', 'mark', 'missing', 'reasons', 'salary', 'score', 'source', 'status', 'target', 'title', 'url', 'verdict', 'workMode',
+    'badges', 'remoteRegion', 'vote', 'voteReason'].sort()); // the local app has the same, minus vote/voteReason (no thumbs there yet)
   const state = await api.call('GET', '/api/state', { token: ta });
   for (const k of ['profileId', 'profile', 'isExample', 'settings', 'cv', 'gmail', 'ai', 'sources', 'schedule', 'totals', 'lastRun', 'hasReport', 'me']) assert.ok(k in state.json, `state.${k}`);
   assert.equal(state.json.hasReport, true);

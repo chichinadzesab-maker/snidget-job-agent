@@ -169,6 +169,40 @@ function renderHome() {
   $('#report-link').hidden = !S.hasReport;
   const fits = T.fits || 0;
   $('#nav-count').hidden = !fits; $('#nav-count').textContent = fits;
+  renderWeek();
+}
+
+// ---------- gentle weekly progress (online version; docs/FEATURES-FEEDBACK-BADGES.md)
+// Only good news: hidden until the first application, never "you broke your streak", no nagging.
+const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+function weekCopy(p) {
+  const n = p.thisWeek;
+  const line = n === 0 ? 'New week, clean slate.'
+    : n === 1 ? '1 application this week. Nice start.'
+    : n < 5 ? `${n} applications this week, nice.`
+    : n < 10 ? `${n} applications this week. That's real momentum.`
+    : `${n} applications this week. Impressive. Rest counts too.`;
+  const sub = n === 0
+    ? (p.streak >= 2 ? `You applied ${p.streak} weeks in a row before this one. Good rhythm.` : `${plural(p.total, 'application')} tracked so far. Every one is a real shot.`)
+    : p.streak >= 2 ? `${p.streak} weeks in a row with at least one application.`
+    : p.lastWeek ? `Last week: ${p.lastWeek}. Every one is a real shot.` : 'Every one is a real shot. The market decides, you keep showing up.';
+  return { line, sub };
+}
+async function renderWeek() {
+  const card = $('#week-card');
+  if (!card || !S?.hosted) return;
+  let p;
+  try { p = await api('/api/progress'); } catch { card.hidden = true; return; }
+  if (!p || !p.total) { card.hidden = true; return; }
+  const { line, sub } = weekCopy(p);
+  $('#week-line').innerHTML = esc(line) + (p.streak >= 2 ? ` <span class="streak" title="Weeks in a row with at least one application">${p.streak} weeks in a row</span>` : '');
+  $('#week-sub').textContent = sub;
+  const max = Math.max(1, ...p.weeks);
+  $('#week-bars').setAttribute('role', 'img');
+  $('#week-bars').setAttribute('aria-label', 'Applications in the last 8 weeks, oldest first: ' + p.weeks.join(', '));
+  $('#week-bars').innerHTML = p.weeks.map((w, i) => `<span class="${i === p.weeks.length - 1 ? 'now' : ''} ${w ? '' : 'zero'}" style="--h:${Math.round((w / max) * 100)}%" title="${i === p.weeks.length - 1 ? 'This week' : plural(p.weeks.length - 1 - i, 'week') + ' ago'}: ${w}"><i></i></span>`).join('') +
+    '<small>8 weeks</small><small>now</small>';
+  card.hidden = false;
 }
 
 // ---------- run (shared with onboarding)
@@ -340,7 +374,55 @@ function renderJobs() {
     try { await api('/api/jobs/mark', { json: { jobId: sel.dataset.stage, mark: sel.value } }); toast({ offer: 'An offer! Congratulations, you earned this.', interviewing: "An interview! You've got this.", rejected: 'Their loss. Marked as Rejected. On to the next one.' }[sel.value] || 'Stage: ' + STAGES[sel.value]); loadJobs(); }
     catch (e) { toast(e.message); }
   }));
+  $$('#job-list [data-vote]').forEach((b) => (b.onclick = () => {
+    const j = JOBS.find((x) => x.id === b.dataset.id);
+    sendVote(b.dataset.id, j?.vote === b.dataset.vote ? null : b.dataset.vote); // tap again = take it back
+  }));
+  $$('#job-list [data-reason]').forEach((b) => (b.onclick = () => {
+    if (!b.dataset.reason) { REASON_OPEN.delete(b.dataset.id); renderJobs(); return; }
+    sendVote(b.dataset.id, 'down', b.dataset.reason);
+  }));
 }
+// ---------- job badges + thumbs up/down (docs/FEATURES-FEEDBACK-BADGES.md)
+// Badges come from the server (free text rules in src/pipeline/badges.ts), most valuable first, max 3.
+// The first one gets the quiet metal finish; the others stay plain so the card never looks busy.
+const BADGE_ICON = { salary: 'i-coin', visa: 'i-pass', remote: 'i-globe', fresh: 'i-spark', email: 'i-mail', fit: 'i-star' };
+function badgeRow(badges) {
+  if (!badges.length) return '';
+  return `<ul class="lux" aria-label="Highlights">${badges.map((b, i) => `<li class="lux-badge k-${esc(b.kind)}${i === 0 ? ' top' : ''}" title="${esc(b.title)}">
+    <svg aria-hidden="true" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#${BADGE_ICON[b.kind] || 'i-dot'}"/></svg><span>${esc(b.label)}</span><span class="sr">: ${esc(b.title)}</span></li>`).join('')}</ul>`;
+}
+// Thumbs show only where the server stores them (online). The local app sends no "vote" field.
+const REASON_OPEN = new Set();
+const REASONS = [['level', 'Not my level'], ['field', 'Wrong field'], ['location', 'Location'], ['company', 'Company']];
+function thumbs(j) {
+  if (!('vote' in j)) return '';
+  const b = (v, label) => `<button type="button" class="thumb ${v}" data-vote="${v}" data-id="${esc(j.id)}" aria-pressed="${j.vote === v}" aria-label="${label}" title="${label}">
+    <svg aria-hidden="true" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-thumb"/></svg></button>`;
+  return `<span class="thumbs" role="group" aria-label="Teach Snidget your taste">${b('up', 'More like this')}${b('down', 'Fewer like this')}</span>`;
+}
+function reasonRow(j) {
+  return `<div class="why-not" role="group" aria-label="What was off? Optional">
+    <span>What was off? <small>Optional, one tap.</small></span>
+    ${REASONS.map(([k, l]) => `<button type="button" class="chip-btn" data-reason="${k}" data-id="${esc(j.id)}" aria-pressed="${j.voteReason === k}">${l}</button>`).join('')}
+    <button type="button" class="link" data-reason="" data-id="${esc(j.id)}">Skip</button></div>`;
+}
+async function sendVote(id, vote, reason = null) {
+  const j = JOBS.find((x) => x.id === id);
+  if (!j) return;
+  const before = { vote: j.vote, voteReason: j.voteReason };
+  j.vote = vote; j.voteReason = vote === 'down' ? reason : null;
+  if (vote === 'down' && reason == null) REASON_OPEN.add(id); else REASON_OPEN.delete(id);
+  renderJobs();
+  try {
+    await api('/api/jobs/feedback', { json: { jobId: id, vote, reason } });
+    toast(reason ? "Thanks. I'll aim better on the next search." : vote === 'up' ? 'Noted. More like this.' : vote === 'down' ? 'Got it. Fewer of these.' : "Okay, I'll forget that one.");
+  } catch (e) { Object.assign(j, before); REASON_OPEN.delete(id); renderJobs(); toast(e.message); }
+  // keep keyboard focus where it was (the list was drawn again)
+  const sel = reason != null ? `[data-reason="${reason}"][data-id="${CSS.escape(id)}"]` : `[data-vote="${vote || 'up'}"][data-id="${CSS.escape(id)}"]`;
+  ($(sel) || $(`[data-vote][data-id="${CSS.escape(id)}"]`))?.focus();
+}
+
 /** Some boards list 100+ countries: show the first few and a count, full list on hover. */
 function shortLoc(loc) {
   if (!loc) return 'location not stated';
@@ -355,13 +437,16 @@ function jobCard(j) {
   const mail = listedEmail && window.Compose ? Compose.links(j, S?.profile) : null;
   const applyHref = listedEmail ? (mail ? mail.mailto : j.url)
     : j.channel && j.channel !== 'email' && j.target ? j.target : j.url;
+  const badges = Array.isArray(j.badges) ? j.badges.slice(0, 3) : [];
+  const has = (k) => badges.some((b) => b.kind === k);
   const tags = [
-    j.channel && j.channel !== 'unknown' ? `<span class="tag ${chCls}">${esc(chLabel)}</span>` : '',
+    // The "Easy apply" badge already says it; the address is in its description.
+    j.channel && j.channel !== 'unknown' && !(listedEmail && has('email')) ? `<span class="tag ${chCls}">${esc(chLabel)}</span>` : '',
     j.status === 'drafted' ? '<span class="tag ok">Draft ready in Gmail</span>' : '',
     j.status === 'sent' ? '<span class="tag ok">Sent</span>' : '',
-    j.workMode ? `<span class="tag">${{ remote: 'Remote', hybrid: 'Hybrid', onsite: 'Office' }[j.workMode] || 'Work type unclear'}</span>` : '',
+    j.workMode && !has('remote') ? `<span class="tag">${j.workMode === 'remote' && j.remoteRegion ? 'Remote · ' + esc(j.remoteRegion) + ' only' : { remote: 'Remote', hybrid: 'Hybrid', onsite: 'Office' }[j.workMode] || 'Work type unclear'}</span>` : '',
     j.eligibility === 'maybe' ? '<span class="tag warn">Check it is open to your country</span>' : '',
-    j.salary ? `<span class="tag">${esc(j.salary)}</span>` : '',
+    j.salary && !has('salary') ? `<span class="tag">${esc(j.salary)}</span>` : '',
     SEEN.has(j.id) ? '<span class="tag">Viewed</span>' : '',
   ].join('');
   const isNew = LAST_VISIT && j.foundAt && new Date(j.foundAt).getTime() > LAST_VISIT;
@@ -380,6 +465,7 @@ function jobCard(j) {
       <div class="meta">${esc(j.company)} · ${shortLoc(j.location)} · via ${esc(srcLabel(j.source))}${j.foundAt ? ' · ' + esc(ago(j.foundAt)) : ''}</div>
       ${j.reasons ? `<div class="why"><b>Why it fits:</b> ${esc(j.reasons)}</div>` : ''}
       ${j.missing ? `<div class="meta">Might be missing: ${esc(j.missing)}</div>` : ''}
+      ${badgeRow(badges)}
       <div class="tags">${tags}</div>
       <div class="actions">
         ${j.status === 'drafted' ? '<a class="btn small" href="https://mail.google.com/mail/u/0/#drafts" target="_blank" rel="noopener">Open Gmail drafts</a>'
@@ -388,7 +474,9 @@ function jobCard(j) {
              <a class="link" data-open="${esc(j.id)}" href="${esc(safeUrl(j.url))}" target="_blank" rel="noopener">See the job</a>`
           : `<a class="btn small" data-open="${esc(j.id)}" href="${esc(safeUrl(applyHref))}" target="_blank" rel="noopener">Open &amp; apply</a>`}
         ${markBtns}
+        ${thumbs(j)}
       </div>
+      ${j.vote === 'down' && REASON_OPEN.has(j.id) ? reasonRow(j) : ''}
       ${mail ? `<div class="meta mail-note">Check the text, <b>attach your CV</b>, then press Send.${mail.shortened ? ' The message was shortened to fit the link; paste the rest from My profile → Application email.' : ''}</div>` : ''}
     </div></article>`;
 }

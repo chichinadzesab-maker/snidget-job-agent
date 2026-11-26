@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import type { Config } from './config.ts';
 import { hmacHex, safeEqual } from './crypto.ts';
 import { tx, type Pool } from './db.ts';
+import { trackBilling } from './analytics.ts';
 
 // Paddle Billing webhooks. Checked against developer.paddle.com on 2026-11-25:
 //  - header `Paddle-Signature: ts=<unix seconds>;h1=<hex>` (more than one h1 during secret rotation)
@@ -63,6 +64,9 @@ export async function handlePaddleEvent(pool: Pool, cfg: Config, rawBody: string
   }
   try {
     const { outcome, userId } = await applyEvent(pool, cfg, ev);
+    if (outcome === 'applied' && userId && String(ev.event_type).startsWith('subscription.')) {
+      await trackBilling(pool, ev.event_type, ev.data, userId, (ev.data?.items ?? []).map((i: any) => cfg.paddle.prices[i?.price?.id]).find(Boolean));
+    }
     await pool.query('update public.webhook_events set processed_at = now(), outcome = $2, user_id = $3 where event_id = $1', [ev.event_id, outcome, userId]);
     return { status: 200, outcome };
   } catch (e) {

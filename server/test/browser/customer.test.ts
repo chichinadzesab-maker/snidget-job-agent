@@ -174,6 +174,32 @@ describe('customer journey', { timeout: 15 * 60_000 }, () => {
     assert.deepEqual(problems, []);
   });
 
+  step('badges, thumbs up, thumbs down with a reason, and the week on Home', async () => {
+    // at least one card shows a badge (fixture jobs carry salaries, visa sponsorship, worldwide remote, fresh dates)
+    await page.waitForSelector('#job-list .lux-badge', { visible: true, timeout: T });
+    const label = await page.$eval('#job-list .lux-badge', (e) => e.textContent!.trim());
+    assert.ok(label.length > 2, `badge has a label: ${label}`);
+    // a "no visa sponsorship" posting never gets the visa badge (fixture job 2)
+    const badJob = await page.$$eval('#job-list article.job', (cards) => cards.filter((c) => /Marketing Manager 2\b/.test(c.textContent ?? '')).map((c) => c.querySelector('.k-visa') ? 'visa' : 'none'));
+    assert.ok(!badJob.includes('visa'));
+    // thumbs up: toast in the Snidget voice, pressed state kept after a reload of the list
+    await click(page, '#job-list article.job [data-vote="up"]');
+    await toastIs(page, /Noted\. More like this/);
+    const id = await page.$eval('#job-list [data-vote="up"][aria-pressed="true"]', (e) => (e as HTMLElement).dataset.id!);
+    // thumbs down on another card, then one optional reason
+    await click(page, `#job-list article.job:last-of-type [data-vote="down"]`);
+    await toastIs(page, /Fewer of these/);
+    await click(page, '#job-list .why-not [data-reason="level"]');
+    await toastIs(page, /aim better/);
+    await tab(page, 'home');
+    await tab(page, 'jobs');
+    await page.waitForSelector(`#job-list [data-vote="up"][aria-pressed="true"][data-id="${id}"]`, { timeout: T });
+    // Home: the gentle weekly line after the "I applied" above
+    await tab(page, 'home');
+    await page.waitForFunction(() => /1 application this week/.test(document.querySelector('#week-card:not([hidden])')?.textContent ?? ''), { timeout: T });
+    assert.deepEqual(problems, []);
+  });
+
   step('settings: change a limit, save, reload, it stuck', async () => {
     await tab(page, 'settings');
     // Open "Exact limits" directly (a toggle click can be undone by timing), then type with the retrying helper.

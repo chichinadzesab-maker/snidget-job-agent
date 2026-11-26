@@ -17,6 +17,8 @@ import { maybeSendDigest } from './digest.ts';
 import type { Mailer } from './email.ts';
 import { maybeMaintenance, dailyMaintenance, purgeAgeDays } from './maintenance.ts';
 import { maybeBackup } from './backup.ts';
+import { loadTaste } from './feedback.ts';
+import { track } from './analytics.ts';
 
 // The worker: shared fetch -> schedule -> claim runs -> per-user prefilter -> pooled AI -> apply -> daily summary.
 // Every step is safe to repeat (upserts keyed by (user_id, job_id), status checks before each change).
@@ -133,12 +135,13 @@ export async function prepareRun(d: WorkerDeps, run: any) {
     let pending = 0, filtered = 0, after = '';
     const why = { title: 0, place: 0, workMode: 0, age: 0 }; // why jobs were dropped (shown when nothing matched)
     const noCap = { ...settings, limits: { ...settings.limits, maxCandidatesPerRun: Number.MAX_SAFE_INTEGER, maxPerCompany: Number.MAX_SAFE_INTEGER } };
+    const taste = await loadTaste(c, uid); // thumbs up/down: re-orders the free score, a few examples go to the AI
     for (;;) {
       const page = await pendingJobs(c, uid, settings.limits.maxJobAgeDays, full, { after, limit: PREPARE_PAGE }, u.sets.prefilter_seen_at);
       if (!page.length) break;
       after = page[page.length - 1].id;
       pending += page.length;
-      const r = prefilter(page, p, noCap);
+      const r = prefilter(page, p, noCap, taste);
       filtered += r.rejected.length;
       for (const x of r.rejected) {
         if (x.reason === 'too old') why.age++;
@@ -159,7 +162,7 @@ export async function prepareRun(d: WorkerDeps, run: any) {
       else deferred.push(x);
     }
     const toAi = top.slice(0, aiAllowance);
-    const system = matchSystemPrompt(p, settings);
+    const system = matchSystemPrompt(p, settings, taste);
     let n = 0;
     for (let i = 0; i < toAi.length; i += d.cfg.ai.chunkSize) {
       const { batch, prompt } = matchChunk(toAi, i, d.cfg.ai.chunkSize);
@@ -206,6 +209,7 @@ export async function completeRun(d: WorkerDeps, run: any) {
     if (digest === 'failed') await runLog(d.pool, run.id, uid, 'Daily email could not be sent; the next run tries again.', 'warn');
   } catch (e) { await runLog(d.pool, run.id, uid, `Daily email error: ${(e as Error).message}`, 'warn'); }
   await finish(d.pool, run.id, 'done', null, { aiChunksOk: ai.ok, aiChunksFailed: ai.dead, ...summary.counts, ...applyStats });
+  await track(d.pool, 'search_finished', uid, { fits: Number((summary.counts as any)?.fits) || 0 });
   // AI requests are kept for 7 days for support; their prompt texts are already removed.
 }
 

@@ -17,8 +17,11 @@ import { addUsage, planFor, rateLimit, runLimitMessage, reportRows, runsToday, t
 import type { AuthAdmin, Storage } from './storage.ts';
 import { checkUnsubscribe, loginEmail, sendEmail, type Mailer } from './email.ts';
 import { canSendLogin } from './budget.ts';
+import { anonymiseUser, createAnalyticsRoutes, track, trackOnce, trackSignIn } from './analytics.ts';
 import { regroupByScore } from '../../src/report.ts';
 import { outboxPage, signInConfirmPage, unsubscribePage } from './pages.ts';
+import { createPublic } from './public.ts';
+import { FeedbackError, feedbackRoute, jobExtras, votesByJob } from './feedback.ts';
 
 // HTTP API + pages. Same endpoints and JSON as the local src/ui/server.ts, but per logged-in user,
 // plus auth, billing, account export/delete. Contract: research_notes/night/api-contract.md.
@@ -123,6 +126,7 @@ export const logUrl = (u: string | undefined) => String(u ?? '').split('?')[0];
 
 export function createApp(d: AppDeps): http.RequestListener {
   const { pool, cfg } = d;
+  const publicApi = createPublic(pool); // landing-page "try it" + live counters (no login)
   const fetchImpl = d.fetchImpl ?? fetch;
   const preview = cfg.mode === 'preview';
   const secure = cfg.appUrl.startsWith('https://');
@@ -131,6 +135,7 @@ export function createApp(d: AppDeps): http.RequestListener {
   const brand = { brand: cfg.email.brand, postalAddress: cfg.email.postalAddress, appUrl: cfg.appUrl };
   // Sign-in emails per client IP (the per-address limit alone lets one client mail thousands of different addresses).
   const magicIpLimit = memoryLimiter(20, 60 * 60_000);
+  const analyticsRoute = createAnalyticsRoutes();
   const jwtOpts: JwtOptions = { mode: cfg.jwt.mode, secret: cfg.jwt.secret, jwksUrl: cfg.jwt.jwksUrl, issuer: cfg.jwt.issuer || undefined, audience: cfg.jwt.audience, jwks: d.jwks, fetchImpl };
 
   // ---------------------------------------------------------------- sessions (httpOnly cookie, HMAC-signed)
@@ -261,6 +266,7 @@ export function createApp(d: AppDeps): http.RequestListener {
       matches: await q(`select m.*, j.title, j.company, j.url from public.matches m join public.jobs j on j.id = m.job_id where m.user_id = $1 and m.verdict <> 'filtered'`),
       applications: await q('select * from public.applications where user_id = $1'),
       marks: await q('select * from public.marks where user_id = $1'),
+      matchFeedback: await q('select job_id, vote, reason, title, company, location, created_at from public.match_feedback where user_id = $1'),
       runs: await q('select id, status, trigger, started_at, finished_at, stats, error, created_at from public.runs where user_id = $1'),
       usage: await q('select * from public.usage_counters where user_id = $1'),
       cvFiles: await q('select storage_path, file_name, size_bytes, created_at from public.cv_files where user_id = $1'),
@@ -328,6 +334,7 @@ export function createApp(d: AppDeps): http.RequestListener {
       const now = Math.floor(Date.now() / 1000);
       return { accessToken: signHs256({ sub: uid, email: t.e, aud: 'authenticated', role: 'authenticated', iat: now, exp: now + 3600 }, cfg.jwt.secret) };
     }
+    await trackSignIn(pool, uid);
     return { uid, email: String(t.e), dest: safeNext(t.d) ?? '/app' };
   }
 
@@ -342,6 +349,12 @@ export function createApp(d: AppDeps): http.RequestListener {
     };
 
     if (p === '/health') return send(res, 200, { ok: true, mode: cfg.mode });
+
+    // Analytics beacon (no login) and the owner-only stats page: logic in analytics.ts.
+    if (p === '/api/e' || p === '/admin/stats') {
+      const a = await analyticsRoute(req, p, method, url.searchParams, { pool, appUrl: cfg.appUrl, ip: clientIp(req), adminEmails: process.env.ADMIN_EMAILS, user: () => currentUser(req), readBody });
+      if (a) return send(res, a.status, a.body, a.type, a.headers);
+    }
 
     // Old address (e.g. the onrender.com host) -> the real domain, for page visits only. Never POSTs, API, webhooks, Gmail or unsubscribe.
     if (cfg.redirectOtherHosts && (method === 'GET' || method === 'HEAD') && !/^\/(api|webhooks|gmail|unsubscribe)(\/|$)/.test(p)
@@ -421,6 +434,7 @@ export function createApp(d: AppDeps): http.RequestListener {
       return send(res, 404, 'Not found', 'text/plain');
     }
     if (!p.startsWith('/api/')) return send(res, 404, { error: 'Not found' });
+    { const r = await publicApi(method, p, url, clientIp(req)); if (r) return send(res, r.status, r.body, 'application/json', r.headers); }
 
     // ---- auth (no login needed)
     if (p.startsWith('/api/auth/')) {
@@ -473,6 +487,7 @@ export function createApp(d: AppDeps): http.RequestListener {
           if (!['https://accounts.google.com', 'accounts.google.com'].includes(claims.iss) || claims.aud !== g.id || !(claims.exp * 1000 > Date.now())) return fail('id_token claims');
           if (!email || claims.email_verified !== true) return fail('email missing or not verified');
           const uid = await d.authAdmin.ensureUser(email);
+          await trackSignIn(pool, uid);
           return send(res, 302, '', 'text/plain', {
             Location: safeNext(st.n) ?? '/app', 'Cache-Control': 'no-store',
             'Set-Cookie': [cookie(signSession(uid, email), SESSION_DAYS * 86400), `g_oauth=; Path=/api/auth/google; HttpOnly; SameSite=Lax; Max-Age=0${secure ? '; Secure' : ''}`] as any,
@@ -525,6 +540,7 @@ export function createApp(d: AppDeps): http.RequestListener {
           try { c = await verifyJwt(String(accessToken ?? ''), jwtOpts); } catch (e) { throw new HttpError(401, `Login failed: ${(e as Error).message}`); }
           const ok = await pool.query('select 1 from public.profiles where id = $1', [c.sub]);
           if (!ok.rowCount) throw new HttpError(401, "I can't find that account. Please sign in again.");
+          await trackSignIn(pool, c.sub);
           return send(res, 200, { ok: true }, 'application/json', { 'Set-Cookie': cookie(signSession(c.sub, String(c.email ?? '')), SESSION_DAYS * 86400) });
         }
         case 'POST /api/auth/logout': {
@@ -541,6 +557,9 @@ export function createApp(d: AppDeps): http.RequestListener {
     // ---- everything else needs a user
     const u = await requireUser(req, method);
     const uid = u.id;
+    // Thumbs up/down + weekly progress: logic in feedback.ts.
+    { const f = await feedbackRoute(pool, uid, `${method} ${p}`, json).catch((e) => { throw e instanceof FeedbackError ? new HttpError(e.status, e.message) : e; });
+      if (f !== undefined) return send(res, 200, f); }
     switch (`${method} ${p}`) {
       case 'GET /api/state': return send(res, 200, await state(u));
       case 'GET /api/me': return send(res, 200, await me(u));
@@ -548,11 +567,12 @@ export function createApp(d: AppDeps): http.RequestListener {
       case 'GET /api/jobs': {
         const minScore = (await pool.query('select min_score from public.user_settings where user_id = $1', [uid])).rows[0]?.min_score ?? 60;
         const rows = regroupByScore(await reportRows(pool, uid, null), minScore);
+        const votes = await votesByJob(pool, uid);
         return send(res, 200, rows.map((r) => ({
           id: r.job.id, workMode: r.job.workMode, title: r.job.title, company: r.job.company, location: r.job.locationText,
           salary: r.job.salary, url: r.job.url, source: r.job.source, score: r.score, verdict: r.verdict,
           eligibility: r.eligibility, reasons: r.reasons, missing: r.missing, channel: r.channel,
-          status: r.status, target: r.target, mark: r.mark, foundAt: r.foundAt,
+          status: r.status, target: r.target, mark: r.mark, foundAt: r.foundAt, ...jobExtras(r.job, r.score, votes),
         })));
       }
 
@@ -566,6 +586,7 @@ export function createApp(d: AppDeps): http.RequestListener {
           const r = await pool.query(`insert into public.marks (user_id, job_id, mark) select $1, id, $3 from public.jobs where id = $2
                                       on conflict (user_id, job_id) do update set mark = excluded.mark, created_at = now()`, [uid, jobId, mark]);
           if (!r.rowCount) throw new HttpError(404, 'Job not found');
+          if (mark === 'applied') await track(pool, 'job_applied', uid, { how: 'marked' });
         }
         return send(res, 200, { ok: true });
       }
@@ -579,6 +600,7 @@ export function createApp(d: AppDeps): http.RequestListener {
         if (zone) await pool.query('update public.user_settings set timezone = $2 where user_id = $1', [uid, zone]);
         const cols = Object.keys(row);
         await pool.query(`update public.profiles set ${cols.map((c, i) => `${c} = $${i + 2}`).join(', ')} where id = $1`, [uid, ...Object.values(row)]);
+        await trackOnce(pool, 'onboarding_done', uid);
         return send(res, 200, { ok: true });
       }
 
@@ -633,12 +655,13 @@ export function createApp(d: AppDeps): http.RequestListener {
           const counted: typeof base = { ...base, json: (o: any) => base.json({ ...o, onUsage: (u: { inTok: number; outTok: number }) => { inTok += u.inTok; outTok += u.outTok; o.onUsage?.(u); } }) } as any;
           const cv = await readCv(data, counted).finally(() => (inTok || outTok ? addUsage(pool, uid, { inTok, outTok }).catch(() => {}) : undefined));
           // A recipe, an invoice, a random document: keep the profile AND the saved CV as they are.
-          if (!looksLikeCv(cv)) return send(res, 200, { ok: true, filled: false, warning: NOT_A_CV, retry: false, notCv: true });
+          if (!looksLikeCv(cv)) { await track(pool, 'cv_not_a_cv', uid); return send(res, 200, { ok: true, filled: false, warning: NOT_A_CV, retry: false, notCv: true }); }
           await storeCv();
           const filled = applyCv(profile, cv, isExample);
           const row = profileToRow(filled);
           const cols = Object.keys(row);
           await pool.query(`update public.profiles set ${cols.map((c, i) => `${c} = $${i + 2}`).join(', ')} where id = $1`, [uid, ...Object.values(row)]);
+          await track(pool, 'cv_uploaded', uid);
           return send(res, 200, { ok: true, filled: true });
         } catch (e) {
           const msg = cvFailureMessage(e);
@@ -661,6 +684,7 @@ export function createApp(d: AppDeps): http.RequestListener {
             and not exists (select 1 from public.runs where user_id = $1::uuid and status in ('queued','running'))`, [uid]);
         if (!ins.rowCount) throw new HttpError(409, 'Already running');
         d.worker?.kick();
+        await track(pool, 'search_started', uid);
         return send(res, 200, { ok: true });
       }
       case 'GET /api/run': return send(res, 200, await runStatus(uid));
@@ -706,6 +730,7 @@ export function createApp(d: AppDeps): http.RequestListener {
         const plan = (await pool.query('select * from public.plans where id = $1 and price_cents > 0', [planId])).rows[0];
         const priceId = plan ? priceForPlan(cfg, plan.id) : null;
         if (!plan || !priceId) throw new HttpError(400, "This plan isn't available right now. Please try again later.");
+        await track(pool, 'plan_checkout_opened', uid, { plan: String(plan.id) });
         if (preview) return send(res, 200, { kind: 'redirect', url: `/preview/checkout?plan=${encodeURIComponent(plan.id)}` });
         if (!cfg.paddle.clientToken) throw new HttpError(503, "Payments aren't open yet. Please try again later.");
         const email = (await pool.query('select email from public.profiles where id = $1', [uid])).rows[0]?.email ?? u.email;
@@ -815,6 +840,7 @@ export async function deleteAccount(d: Pick<AppDeps, 'pool' | 'cfg' | 'storage' 
   // Payment events have no foreign key (they can arrive before the user is known). Paddle, the merchant of record,
   // keeps the billing records, so our copies go too.
   await d.pool.query('delete from public.webhook_events where user_id = $1', [uid]);
+  await anonymiseUser(d.pool, uid); // analytics: the counts stay, the link to this person goes
   await d.authAdmin.deleteUser(uid);
 }
 

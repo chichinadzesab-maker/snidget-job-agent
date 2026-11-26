@@ -4,6 +4,7 @@ import type { LLM } from '../llm/index.ts';
 import type { MatchResult, Profile, Settings } from '../types.ts';
 import { truncate } from '../text.ts';
 import type { Candidate } from './prefilter.ts';
+import { tastePromptSection, type TasteItem } from './taste.ts';
 
 export const RESULTS = z.object({
   results: z.array(z.object({
@@ -113,12 +114,13 @@ export async function matchJobs(
   return results;
 }
 
-/** Rules + profile form one fixed system prompt, so the API caches it across all chunks of a run. */
-export function matchSystemPrompt(profile: Profile, settings: Settings): string {
+/** Rules + profile (+ the user's thumbs up/down examples, taste.ts) form one fixed system prompt, so the API caches
+ *  it across all chunks of a run. No feedback = exactly the old prompt. */
+export function matchSystemPrompt(profile: Profile, settings: Settings, taste: TasteItem[] | null = null): string {
   return `${settings.bold ? boldPrompt(profile) : carefulPrompt(profile)}
 
 CANDIDATE PROFILE
-${profileText(profile)}`;
+${profileText(profile)}${tastePromptSection(taste)}`;
 }
 
 /** The user prompt for the chunk of candidates starting at index i. */
