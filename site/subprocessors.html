@@ -19,8 +19,7 @@
 <tr><td><b>Render</b></td><td>Runs our web app server</td><td>Requests and short-lived server logs; it passes data to and from the database</td><td>United States (Virginia)</td></tr>
 <tr><td><b>Cloudflare</b></td><td>DNS and network protection for snidget.online</td><td>Domain name lookups; technical request data if traffic passes through it</td><td>Global network</td></tr>
 <tr><td><b>GitHub (GitHub Actions)</b></td><td>Runs our scheduled daily jobs</td><td>Job data and technical details; it runs our code with our secret keys. Not your CV file</td><td>United States</td></tr>
-<tr><td><b>Anthropic (Claude)</b></td><td>AI provider for real customers: reads CVs and scores jobs</td><td>CV details, preferences and job postings sent for each request</td><td>United States</td></tr>
-<tr><td><b>Google (Gemini API)</b></td><td>AI provider in our testing period only</td><td>Test data only, never real customer CVs</td><td>United States</td></tr>
+<tr><td><b>Anthropic (Claude)</b></td><td>AI provider: reads CVs and scores jobs</td><td>CV details, preferences and job postings sent for each request</td><td>United States</td></tr>
 <tr><td><b>Paddle.com Market Limited</b></td><td>Merchant of Record: payments, tax, receipts, refunds</td><td>Email, name, country, payment details (we never see card numbers). Paddle is an independent controller</td><td>United Kingdom and its processors worldwide</td></tr>
 <tr><td><b>Resend</b></td><td>Sends our emails (sign-in links, daily email)</td><td>Your email address, subject and message content</td><td>United States</td></tr>
 <tr><td><b>Google (sign-in and Gmail)</b></td><td>Optional "Sign in with Google"; optional Gmail connection when available</td><td>Email address and basic profile; Gmail token only if you connect it (stored encrypted)</td><td>United States</td></tr>
