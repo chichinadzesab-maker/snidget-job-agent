@@ -119,3 +119,14 @@ Rows are inserted or overwritten by primary key; nothing is deleted. On a new da
 - Monthly: Supabase database size, GitHub Actions minutes, Resend usage, AI spend.
 - Yearly: renew `site/.well-known/security.txt` (its Expires date), review legal pages and `site/subprocessors.html`.
 - A lawyer review of Terms, Privacy and Refund pages is still recommended.
+
+## Reliable schedule (Supabase pg_cron → GitHub workflow_dispatch)
+GitHub's own `schedule:` trigger is best-effort and skipped most runs on this repo, so since 2026-11-26 the database
+triggers the workers (migration `supabase/migrations/0010_cron_dispatch.sql`):
+- `snidget-hourly-tick` at minute 17 every hour → `hourly-tick.yml`; `snidget-daily-fetch` at 10:07 UTC → `daily-fetch.yml`.
+- Function `private.dispatch_workflow(workflow)` (not reachable from the public API) reads the GitHub token from
+  Supabase Vault secret `github_dispatch_token` and calls the GitHub API with pg_net.
+- Check: `select jobname, schedule, active from cron.job;` and the last calls: `select status_code, error_msg from net._http_response order by id desc limit 5;` (204 = OK, 401 = token expired).
+- Rotate the token (fine-grained, repo snidget only, "Actions: read and write"; it also serves Render's
+  `GITHUB_DISPATCH_TOKEN` for the "Run now" button): `select vault.update_secret((select id from vault.secrets where name='github_dispatch_token'), '<new token>');`
+  and update `GITHUB_DISPATCH_TOKEN` on Render. Current token expires about 2026-12-25.
