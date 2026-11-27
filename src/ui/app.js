@@ -258,7 +258,14 @@ function statusLine(st) {
   if (st.phase === 4) return 'Writing your application emails…';
   return 'Putting your shortlist together…';
 }
+// Online, raw server errors ("relation … does not exist") mean nothing to customers: show one friendly line instead.
+// (The technical text stays in the server log for us.)
+const TECH = /^(Error:|s*at |relation |TypeError|ReferenceError|SyntaxError|ECONN|fetch failed)/;
 function colorLog(lines) {
+  if (window.Hosted?.on) {
+    let said = false;
+    lines = lines.flatMap((l) => (TECH.test(l) ? (said ? [] : (said = true, ['! Something broke on my side, not yours. It is logged and I am on it.'])) : [l]));
+  }
   return lines.map((l) => {
     const e = esc(l);
     if (/^\d\. /.test(l)) return `<span class="h">${e}</span>`;
@@ -304,8 +311,10 @@ async function pollRun() {
     $('#run-title').textContent = st.fits || st.maybes ? `Back from the hunt: ${st.fits} good fit${st.fits === 1 ? '' : 's'} and ${st.maybes} maybe${st.maybes === 1 ? '' : 's'} this round.` : "Back from the hunt. Nothing new worth bringing back this time. I'll keep checking.";
     if (pollRun.live) toast(st.fits || st.maybes ? 'Done! Your jobs are in the Jobs tab.' : "Done. Nothing new this time, but I'll keep looking.");
   } else if (r.exitCode !== null) {
-    $('#run-title').textContent = 'That search hit a problem. The details below say what happened.';
-    card.querySelector('details').open = true;
+    $('#run-title').textContent = window.Hosted?.on
+      ? "That search didn't finish. It's a problem on my side, not yours. Press Find jobs now to try again (it won't use up today's search)."
+      : 'That search hit a problem. The details below say what happened.';
+    if (!window.Hosted?.on) card.querySelector('details').open = true;
     if (pollRun.live) toast('The search stopped with an error. The details are on Home.');
   }
   pollRun.live = false;
