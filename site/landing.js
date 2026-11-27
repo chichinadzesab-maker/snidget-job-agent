@@ -57,7 +57,7 @@
   // ---------- WebGL (optional: the page works fully without it)
   var cv = $('#sky'), gl = null;
   try { gl = cv.getContext('webgl', { antialias: false, alpha: false, powerPreference: 'high-performance' }); } catch (e) { gl = null; }
-  if (!gl) cv.style.display = 'none';
+  if (!gl) { cv.style.display = 'none'; var noSky = $('#hint'); if (noSky) noSky.style.display = 'none'; } // no lights to tap
   var PR = Math.min(window.devicePixelRatio || 1, 1.5);
   var W = innerWidth, H = innerHeight, small = W < 860;
 
@@ -182,7 +182,7 @@
   });
   function send(text, where) {
     if (flow && flow.phase !== 'done') return;
-    catchEl.textContent = ''; catchEl.classList.remove('on'); results = null; outlineOn = false;
+    catchEl.textContent = ''; catchEl.classList.remove('on'); results = null; outlineOn = false; say('Searching…');
     hud.textContent = ''; $('#hint').style.opacity = 0;
     go.disabled = true; mood(scoutIn, 'wow');
     flow = { t0: performance.now(), phase: 'gather', text: text, where: where, data: null, err: null };
@@ -204,24 +204,26 @@
     var head = el('div', 'catch-head');
     if (!d) {
       var st = flow.err && flow.err.status;
-      head.appendChild(el('p', 'catch-msg', st === 429 && flow.err.message ? flow.err.message : 'Something broke on my side. Please try again in a minute.'));
+      var errText = st === 429 && flow.err.message ? flow.err.message : 'Something broke on my side. Please try again in a minute.';
+      head.appendChild(el('p', 'catch-msg', errText)); say(errText);
       var row = el('div', 'catch-cta'), again = el('button', 'again', 'Try again'); again.type = 'button';
       again.addEventListener('click', function () { send(flow.text, flow.where); });
       row.appendChild(again); head.appendChild(row); box.appendChild(head);
       mood(scoutIn, 'happy'); setWord(flow.text.slice(0, 28));
     } else {
       if (d.count > 0) {
-        var c = el('div', 'count'), b = el('b', null, '0');
-        c.appendChild(b); c.appendChild(el('span', null, (d.query || flow.text) + ' job' + (d.count === 1 ? '' : 's') + ' posted in the ' + d.windowLabel + (d.where ? ' · ' + d.where : '') + ' · ' + nf.format(d.companies) + (d.companies === 1 ? ' company' : ' companies')));
+        var c = el('div', 'count'), b = el('b', null, '0'); b.setAttribute('aria-hidden', 'true');
+        c.appendChild(el('span', 'sr', nf.format(d.count) + ' ')); c.appendChild(b); c.appendChild(el('span', null, (d.query || flow.text) + ' job' + (d.count === 1 ? '' : 's') + ' posted in the ' + d.windowLabel + (d.where ? ' · ' + d.where : '') + ' · ' + nf.format(d.companies) + (d.companies === 1 ? ' company' : ' companies')));
         head.appendChild(c); countUp(b, d.count);
       }
-      head.appendChild(el('p', 'catch-msg', d.message || ''));
+      // The count line already says it for 10+ jobs; the message adds something only for small and zero counts.
+      if (!(d.count >= 10)) head.appendChild(el('p', 'catch-msg', d.message || ''));
       box.appendChild(head);
       var ul = el('ul', 'jobs');
       (d.examples || []).slice(0, 3).forEach(function (j) {
         var li = el('li', 'job'), url = /^https?:\/\//.test(j.url || '') ? j.url : null;
         var a = el(url ? 'a' : 'span', null, j.title); if (url) { a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer nofollow'; }
-        li.appendChild(a); li.appendChild(el('div', 'co', j.company));
+        li.appendChild(a); if (j.company) li.appendChild(el('div', 'co', j.company));
         li.appendChild(el('div', 'meta', [j.location || (j.workMode === 'remote' ? 'Remote' : ''), ago(j.postedAt), 'via ' + j.source].filter(Boolean).join(' · ')));
         ul.appendChild(li);
       });
@@ -237,8 +239,9 @@
       ag.addEventListener('click', function () { catchEl.textContent = ''; catchEl.classList.remove('on'); results = null; outlineOn = false; q.value = ''; typed = ''; exT = 0; showExample(); q.focus(); });
       cta.appendChild(ca); cta.appendChild(ag); box.appendChild(cta);
       results = [].slice.call(box.querySelectorAll('.job'));
+      say((d.message || '') + (results.length ? ' ' + results.length + (results.length === 1 ? ' example' : ' examples') + ' below.' : ''));
       mood(scoutIn, d.count ? 'proud' : 'happy'); setTimeout(function () { mood(scoutIn, 'happy'); }, 1800);
-      if (results.length && gl) { outlineOn = true; shapeAnchor = false; for (var i = 0; i < NP; i++) palpha[i] = pper[i] < 0.55 ? 1 : 0.0; } else setWord(flow.text.slice(0, 28));
+      if (results.length && gl && !small) { outlineOn = true; shapeAnchor = false; for (var i = 0; i < NP; i++) palpha[i] = pper[i] < 0.55 ? 1 : 0.0; } else setWord(flow.text.slice(0, 28));
     }
     requestAnimationFrame(function () {
       box.classList.add('on');
@@ -247,6 +250,9 @@
     if (small) setTimeout(function () { box.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' }); }, still ? 0 : 250);
     if (still) { snapParticles(); renderOnce(); }
   }
+  // One calm announcement for screen readers (the result box itself is not a live region: the count-up is noise).
+  var sayEl = $('#catchSay');
+  function say(t) { if (!sayEl) return; sayEl.textContent = ''; setTimeout(function () { sayEl.textContent = t; }, 60); }
   function countUp(b, to) {
     if (still || to < 2) { b.textContent = nf.format(to); return; }
     var t0 = performance.now(); (function step(t) { var k = Math.min(1, (t - t0) / 900); b.textContent = nf.format(Math.round(to * ease(k))); if (k < 1) requestAnimationFrame(step); })(t0);
@@ -364,6 +370,7 @@
   function frame(now) {
     raf = 0; if (!visible || still) return;
     raf = requestAnimationFrame(frame);
+    if (now - last < 15) return; // about 60 fps at most: 120/144/165 Hz screens would do 2-3x the GPU work for nothing
     var dt = Math.min(0.033, (now - last) / 1000 || 0.016); last = now;
     var heroVis = heroTop() > -H * 0.9, busy = (flow && flow.phase !== 'done') || grab || dart || document.body.classList.contains('dragging');
     if (!heroVis && !busy && (++frameN & 1)) return; // backdrop only: half rate

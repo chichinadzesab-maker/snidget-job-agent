@@ -2,7 +2,7 @@ import zlib from 'node:zlib';
 import type { Pool } from './db.ts';
 import { countryName } from '../../src/sources/common.ts';
 import { ALL_SOURCES } from '../../src/sources/index.ts';
-import { titleKeywords } from '../../src/pipeline/keywords.ts';
+import { FILLER, SET_GAP, titleKeywords, words } from '../../src/pipeline/keywords.ts';
 import type { Profile } from '../../src/types.ts';
 
 // Public, no-login endpoints for the landing page: GET /api/public/try and GET /api/public/stats.
@@ -42,12 +42,15 @@ export function validateText(v: unknown, what: string): { ok: true; value: strin
   return { ok: true, value: t };
 }
 
-type Place = { kind: 'any' } | { kind: 'remote' } | { kind: 'state'; code: string; name: string } | { kind: 'country'; name: string };
+// Snidget is for US job seekers: "Anywhere" (the default) means the United States plus remote jobs open to the US.
+// "Worldwide" is the explicit choice for everything. 'us' = any place in the US, 'remote' = remote and open to the US.
+type Place = { kind: 'us' } | { kind: 'world' } | { kind: 'remote' } | { kind: 'state'; code: string; name: string } | { kind: 'country'; name: string };
 export function parseWhere(w: string): Place {
   const t = w.trim();
-  const low = t.toLowerCase();
-  if (!low || low === 'anywhere' || low === 'any') return { kind: 'any' };
-  if (low === 'remote' || low === 'remote only') return { kind: 'remote' };
+  const low = t.toLowerCase().replace(/\.+/g, '');
+  if (!low || low === 'anywhere' || low === 'any' || /^(united states( of america)?|usa?|america)$/.test(low)) return { kind: 'us' };
+  if (/^(worldwide|world|everywhere|global|anywhere in the world|all countries)$/.test(low)) return { kind: 'world' };
+  if (/^(remote|remote only|remote \(us\)|remote us|remote usa)$/.test(low)) return { kind: 'remote' };
   // Two-letter state codes only when typed in capitals ("IN", "OR" are also words).
   if (t.length === 2 && t === t.toUpperCase() && US_STATES[t]) return { kind: 'state', code: t, name: US_STATES[t] };
   const st = STATE_BY_NAME.get(low);
@@ -55,39 +58,101 @@ export function parseWhere(w: string): Place {
   return { kind: 'country', name: countryName(t) };
 }
 
+// Word endings a title may add to a keyword ("analyst" -> "Analysts", stem "nurs" -> "Nurse", "engineer" -> "Engineering").
+// Always followed by an end-of-word, so "market" never matches "Marketing" or "Markets" by prefix.
+const PHRASE_END = '(?:s|es)?\\M';
+const STEM_END = '(?:e|s|es|ed|er|ers|ing)?\\M';
+
 /** Same expansion as the real pipeline (src/pipeline/keywords.ts): SQL conditions on j.title. */
-function titleCondition(q: string, params: unknown[]): string | null {
+export function titleCondition(q: string, params: unknown[]): string | null {
   const kw = titleKeywords({ targetRoles: [q], searchTerms: [] } as unknown as Profile);
   const parts: string[] = [];
   if (kw.phrases.length) {
-    const alt = kw.phrases.map((p) => reEscape(p) + (p.length <= 3 ? '\\M' : '')).join('|');
-    params.push(`\\m(?:${alt})`);
+    const alt = kw.phrases.map((p) => reEscape(p).replace(/ /g, '\\W+')).join('|');
+    params.push(`\\m(?:${alt})${PHRASE_END}`);
     parts.push(`j.title ~* $${params.length}`);
   }
   for (const set of kw.sets) {
-    const ands = set.map((w) => { params.push(`\\m${reEscape(w)}`); return `j.title ~* $${params.length}`; });
-    parts.push(`(${ands.join(' and ')})`);
+    const w = set.map((x) => `\\m${reEscape(x)}${STEM_END}`);
+    if (set.length === 2) {
+      // Typed order, at most SET_GAP words between: "product manager" is not "Manager, Product Support".
+      params.push(`${w[0]}\\W+(?:\\w+\\W+){0,${SET_GAP}}${w[1]}`);
+      parts.push(`j.title ~* $${params.length}`);
+    } else {
+      const ands = w.map((re) => { params.push(re); return `j.title ~* $${params.length}`; });
+      parts.push(`(${ands.join(' and ')})`);
+    }
   }
   return parts.length ? `(${parts.join(' or ')})` : null;
 }
 
+/** Match quality for ordering the examples: 0 = the typed role is the title's main noun ("Senior Data Analyst",
+ *  "Registered Nurse (Nights)"), 1 = the typed role appears as a phrase, 2 = a close title or the words of the role. */
+function rankExpr(q: string, params: unknown[]): string {
+  const ws = words(q).filter((w) => !FILLER.has(w));
+  if (!ws.length) return '2';
+  const ph = ws.map(reEscape).join('\\W+');
+  params.push(`^[^,(|–—:-]*\\m${ph}${PHRASE_END}(?:\\s+(?:i{1,3}|iv|[1-5]))?\\s*($|[,(|–—:/-])`, `\\m${ph}${PHRASE_END}`);
+  return `(case when j.title ~* $${params.length - 1} then 0 when j.title ~* $${params.length} then 1 else 2 end)`;
+}
+
+// ----- Is a job in (or open to) the United States? Built from what the sources really send (checked on a
+// production sample): a countries array (often empty), free location text such as "Austin, TX", "Remote - US",
+// "Dallas, Texas", "San Francisco", or "Anywhere in the World".
+const STATE_CODES = Object.keys(US_STATES).join('|');
+const STATE_NAMES = Object.values(US_STATES).join('|') + '|Georgia'; // the country Georgia is excluded below
+const US_CITIES = 'New York|NYC|San Francisco|Bay Area|Silicon Valley|Los Angeles|Chicago|Boston|Seattle|Austin|Dallas|Houston|Atlanta|Denver|Miami|'
+  + 'Philadelphia|San Diego|San Jose|Phoenix|Nashville|Pittsburgh|Detroit|Minneapolis|Salt Lake City|Raleigh|Charlotte|Brooklyn|Manhattan|'
+  + 'Palo Alto|Mountain View|Menlo Park|Sunnyvale|Santa Clara|Redwood City|Oakland|Cambridge, MA|Washington,? D\\.?C\\.?';
+const FOREIGN = 'India|Canada|Ontario|Quebec|British Columbia|Alberta|Mexico City|Brazil|Brasil|United Kingdom|UK|England|Scotland|Wales|Ireland|'
+  + 'Germany|Deutschland|France|Spain|Portugal|Italy|Netherlands|Belgium|Poland|Ukraine|Romania|Serbia|Czechia|Czech Republic|Hungary|Austria|'
+  + 'Switzerland|Sweden|Norway|Denmark|Finland|Estonia|Latvia|Lithuania|Greece|Turkey|T[uü]rkiye|Israel|Egypt|Nigeria|Kenya|South Africa|'
+  + 'UAE|United Arab Emirates|Dubai|Saudi Arabia|Qatar|Pakistan|Bangladesh|Sri Lanka|Philippines|Malaysia|Singapore|Indonesia|Vietnam|Thailand|'
+  + 'China|Hong Kong|Taiwan|Japan|Korea|Australia|New Zealand|Argentina|Colombia|Chile|Peru|Uruguay|Costa Rica|Guatemala|'
+  + 'LATAM|Latin America|South America|EMEA|APAC|APJ|Europe|European Union|Asia|Africa|Middle East|'
+  + 'Berlin|Munich|Madrid|Barcelona|Amsterdam|Toronto|Montreal|Montréal|Bangalore|Bengaluru|Hyderabad|Pune|Chennai|'
+  + 'Mumbai|Noida|Gurugram|Gurgaon|New Delhi|Kyiv|Kiev|Lviv|Krakow|Kraków|Tel Aviv|Sydney|Tokyo|Shanghai|Beijing|Manila|Penang|'
+  + 'Kuala Lumpur|S[aã]o Paulo|Ho Chi Minh|Tbilisi|Batumi|Kutaisi';
+const NON_LATIN = '[\\u0370-\\u03FF\\u0400-\\u04FF\\u0590-\\u06FF\\u0900-\\u0DFF\\u0E00-\\u0E7F\\u10A0-\\u10FF\\u3040-\\u30FF\\u4E00-\\u9FFF\\uAC00-\\uD7AF]';
+const US_COUNTRY = `exists (select 1 from unnest(j.countries) c where c ~* '(united states|^usa?$)')`;
+/** Says "US" in so many words: in the countries or as "USA", "U.S.", "United States" in the place. */
+const US_EXPLICIT = `(${US_COUNTRY} or j.location_text ~ '(^|[^A-Za-z])(USA?|U\\.S\\.(A\\.)?|United States)($|[^A-Za-z])')`;
+/** Looks like a US place: a state code after a comma ("Austin, TX"), a state name, or a big US city. */
+const US_PLACE = `(j.location_text ~ '(^|,\\s*)(${STATE_CODES})($|\\s*[,;(]|\\s+\\d{5})' or j.location_text ~* '\\m(${STATE_NAMES}|${US_CITIES})\\M')`;
+/** Remote and open to the whole world (or to North America). */
+const WORLDWIDE = `(j.location_text ~* '(worldwide|anywhere|north america|\\mamericas\\M|\\mglobal(ly)?\\M)' or exists (select 1 from unnest(j.countries) c where c ~* '(worldwide|anywhere)'))`;
+/** Another country is named and the US is not: "Chennai, TN, India", "Paris, France", (m/f/d), Cyrillic places, LATAM in the title. */
+const FOREIGN_PLACE = `(not ${US_EXPLICIT} and (
+    (cardinality(j.countries) > 0 and not exists (select 1 from unnest(j.countries) c where c ~* '(united states|^usa?$|worldwide|anywhere)'))
+    or j.location_text ~* '\\m(${FOREIGN})\\M' or j.location_text ~ '${NON_LATIN}' or j.location_text ~* '^\\s*georgia\\s*$'
+    or j.title ~* '\\m(LATAM|Latin America|EMEA|APAC|India|Canada|UK|Europe|Philippines|Malaysia|Brazil)\\M' or j.title ~* '\\((m|w|f|d)/(m|w|f|d)(/(m|w|f|d))?\\)'))`;
+export const US_OPEN = `((${US_EXPLICIT} or ${US_PLACE} or ${WORLDWIDE}) and not ${FOREIGN_PLACE})`;
+
 function placeCondition(pl: Place, params: unknown[]): string {
   switch (pl.kind) {
-    case 'any': return 'true';
-    case 'remote': return `j.work_mode = 'remote'`;
+    case 'world': return 'true';
+    case 'us': return US_OPEN;
+    case 'remote': return `(j.work_mode = 'remote' and ${US_OPEN})`;
     case 'state': {
       params.push(`(^|[^A-Za-z])${pl.code}($|[^A-Za-z])`, '%' + likeEscape(pl.name) + '%');
-      return `(j.location_text ~ $${params.length - 1} or j.location_text ilike $${params.length})`;
+      return `((j.location_text ~ $${params.length - 1} or j.location_text ilike $${params.length}) and not ${FOREIGN_PLACE})`;
     }
     case 'country': {
       params.push(pl.name, '%' + likeEscape(pl.name) + '%');
-      const us = /^(united states|usa|us|america)$/i.test(pl.name) ? ` or j.location_text ~ '(^|[^A-Za-z])(USA?)($|[^A-Za-z])'` : '';
-      return `($${params.length - 1} = any(j.countries) or j.location_text ilike $${params.length}${us})`;
+      return `($${params.length - 1} = any(j.countries) or j.location_text ilike $${params.length})`;
     }
   }
 }
 
-const FRESH = `coalesce(j.posted_at, j.first_seen) > now() - interval '${WINDOW_DAYS} days' and j.last_seen > now() - interval '21 days'`;
+// Posted in the window and still on the employer's site: the pipeline re-checks every board daily, so a job not
+// seen for 3 days has most likely closed (a 410 "gone" link in the audit was 3 weeks stale).
+export const LAST_SEEN_DAYS = 3;
+const FRESH = `coalesce(j.posted_at, j.first_seen) > now() - interval '${WINDOW_DAYS} days' and j.last_seen > now() - interval '${LAST_SEEN_DAYS} days'`;
+
+/** Company names that are only a board's slug ("Brightstarcaresb"), or missing: shown last among equal matches. */
+const NAME_RANK = `(case when coalesce(j.company, '') = '' then 2
+    when j.source_id like 'bamboo-%' and position(lower(j.company) in lower(j.source_id)) > 0 then 1
+    when j.company ~ '^[A-Z][a-z0-9]{8,}$' and position(lower(j.company) in lower(replace(j.source_id, '-', ''))) > 0 then 1 else 0 end)`;
 
 function cleanSnippet(s: string): string {
   const t = String(s).replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&[a-z#0-9]+;/gi, ' ').replace(/\s+/g, ' ').trim();
@@ -125,8 +190,8 @@ export function createPublic(pool: Pool, opts: PublicOpts = {}) {
     const r = (await pool.query(`
       select count(*) filter (where last_seen > now() - interval '1 day')::int as checked_today,
              count(*)::int as checked_week,
-             count(*) filter (where first_seen > now() - interval '1 day')::int as new_today,
-             count(*) filter (where first_seen > now() - interval '7 days')::int as new_week,
+             count(*) filter (where first_seen > now() - interval '1 day' and coalesce(posted_at, first_seen) > now() - interval '1 day')::int as new_today,
+             count(*) filter (where first_seen > now() - interval '7 days' and coalesce(posted_at, first_seen) > now() - interval '7 days')::int as new_week,
              count(distinct source)::int as sources,
              count(distinct lower(company))::int as companies
         from public.jobs where last_seen > now() - interval '7 days'`)).rows[0];
@@ -149,7 +214,7 @@ export function createPublic(pool: Pool, opts: PublicOpts = {}) {
 
     const params: unknown[] = [];
     const tc = titleCondition(q, params);
-    const whereLabel = place.kind === 'any' ? null : place.kind === 'remote' ? 'Remote' : place.name;
+    const whereLabel = place.kind === 'us' ? 'United States' : place.kind === 'world' ? 'Worldwide' : place.kind === 'remote' ? 'Remote (US)' : place.name;
     const base = { query: q, where: whereLabel, windowDays: WINDOW_DAYS, windowLabel: `last ${WINDOW_DAYS} days`, asOf: new Date(now).toISOString() };
     if (!tc) {
       const v = { ...base, count: 0, companies: 0, examples: [], message: q ? 'Try a more specific job title, like "data analyst" or "nurse".' : 'Type a job title to see what is open right now.' };
@@ -157,18 +222,22 @@ export function createPublic(pool: Pool, opts: PublicOpts = {}) {
       return v;
     }
     const cond = `${tc} and ${placeCondition(place, params)} and ${FRESH}`;
+    const exParams = [...params];
+    const rank = rankExpr(q, exParams);
     const [c, ex] = await Promise.all([
       pool.query(`select count(*)::int as n, count(distinct lower(j.company))::int as companies from public.jobs j where ${cond}`, params),
       pool.query(`select * from (
           select distinct on (lower(j.company)) j.title, j.company, j.location_text, j.work_mode, j.source, j.url, j.apply_url,
-                 coalesce(j.posted_at, j.first_seen) as posted, j.description, j.description_z
+                 coalesce(j.posted_at, j.first_seen) as posted, j.description, j.description_z, ${rank} as rank, ${NAME_RANK} as name_rank
             from public.jobs j where ${cond}
-           order by lower(j.company), coalesce(j.posted_at, j.first_seen) desc) t
-         order by posted desc limit 3`, params),
+           order by lower(j.company), ${rank}, ${NAME_RANK}, coalesce(j.posted_at, j.first_seen) desc) t
+         order by rank, name_rank, posted desc limit 3`, exParams),
     ]);
     const n: number = c.rows[0].n, companies: number = c.rows[0].companies;
     const inWhere = whereLabel ? ` (${whereLabel})` : '';
-    const message = n === 0 ? `We didn't see any "${q}" jobs${whereLabel ? ' there' : ''} in the last ${WINDOW_DAYS} days. Try a related title or a wider place.`
+    const zeroWhere = place.kind === 'us' ? ' in the US' : place.kind === 'remote' ? ' open to the US' : place.kind === 'world' ? '' : ' there';
+    const wider = place.kind === 'world' ? 'a related title' : place.kind === 'us' ? 'a related title, or pick Worldwide' : 'a related title or a wider place';
+    const message = n === 0 ? `We didn't see any "${q}" jobs${zeroWhere} in the last ${WINDOW_DAYS} days. Try ${wider}.`
       : n < 10 ? `Only ${n} so far in the last ${WINDOW_DAYS} days${inWhere}. A small number, but they are real, and new ones appear every day.`
       : `${n.toLocaleString('en-US')} ${q} jobs posted in the last ${WINDOW_DAYS} days${inWhere} across ${companies.toLocaleString('en-US')} ${companies === 1 ? 'company' : 'companies'}.`;
     const v = {

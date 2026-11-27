@@ -152,7 +152,8 @@ async function recruitee(slug: string): Promise<Job[]> {
   const data = await getJson<{ offers: any[] }>(`https://${slug}.recruitee.com/api/offers/`, 60_000);
   return (data.offers ?? []).map((j) => {
     const structured: WorkMode | null = j.remote ? 'remote' : j.hybrid ? 'hybrid' : j.on_site ? 'onsite' : null;
-    const locs = (j.locations ?? []).map((l: any) => joinLoc(l.city, l.country)).filter(Boolean);
+    // Keep a location's own name when it says "Remote in the USA": the city alone ("Austin") read as an on-site job.
+    const locs = (j.locations ?? []).map((l: any) => joinLoc(/\bremote\b/i.test(l.name ?? '') ? l.name : null, l.city, l.country)).filter(Boolean);
     const loc = locs.length ? [...new Set(locs)].join('; ') : j.location ?? '';
     const s = j.salary ?? {};
     return makeJob({
@@ -298,8 +299,26 @@ async function breezy(slug: string): Promise<Job[]> {
 }
 
 // ---------- BambooHR: {slug}.bamboohr.com/careers/list (public careers page data) ----------
+// The job list has no company name, and the slug ("brightstarcaresb") is not one. /careers/company-info has the real
+// name; it is asked once per board per process (names rarely change) and the slug stays the fallback.
+const bambooNames = new Map<string, string>();
+async function bambooName(slug: string): Promise<string> {
+  const hit = bambooNames.get(slug);
+  if (hit) return hit;
+  let name = '';
+  try {
+    const info = await getJson<{ result?: { name?: unknown } }>(`https://${slug}.bamboohr.com/careers/company-info`, 20_000);
+    name = typeof info?.result?.name === 'string' ? htmlToText(info.result.name).replace(/\s+/g, ' ').trim().slice(0, 120) : '';
+  } catch { /* the slug is fine as a fallback */ }
+  const v = name || prettify(slug);
+  if (bambooNames.size > 5000) bambooNames.clear();
+  bambooNames.set(slug, v);
+  return v;
+}
+
 async function bamboohr(slug: string): Promise<Job[]> {
   const data = await getJson<{ result: any[] }>(`https://${slug}.bamboohr.com/careers/list`, 60_000);
+  const company = data.result?.length ? await bambooName(slug) : prettify(slug);
   return (data.result ?? []).map((j) => {
     const l = j.atsLocation ?? {};
     const loc = joinLoc(j.location?.city ?? l.city, j.location?.state ?? l.state ?? l.province, l.country);
@@ -313,7 +332,7 @@ async function bamboohr(slug: string): Promise<Job[]> {
       url,
       applyUrl: url,
       title: j.jobOpeningName,
-      company: prettify(slug),
+      company,
       locationText: loc,
       countries: l.country ? [l.country] : [],
       employmentType: j.employmentStatusLabel ?? null,

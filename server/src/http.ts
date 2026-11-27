@@ -297,11 +297,24 @@ export function createApp(d: AppDeps): http.RequestListener {
   }
 
   // ---------------------------------------------------------------- static files
-  function serveFile(res: http.ServerResponse, file: string, cacheSec = 300) {
+  // Cache-Control for the public website (no file names carry a version, so nothing is "immutable"): pages are
+  // short-lived; scripts and styles are fresh for 5 minutes and may be shown from cache for a day while the
+  // browser checks for a new copy; images and fonts change rarely. Last-Modified lets repeat visits get a 304.
+  const SITE_CACHE = { page: 'public, max-age=60', code: 'public, max-age=300, stale-while-revalidate=86400', media: 'public, max-age=86400, stale-while-revalidate=604800' };
+  const siteCache = (file: string) => {
+    const ext = path.extname(file).toLowerCase();
+    return ext === '.html' || ext === '.txt' || ext === '.xml' ? SITE_CACHE.page : ext === '.js' || ext === '.css' || ext === '.json' ? SITE_CACHE.code : SITE_CACHE.media;
+  };
+  function serveFile(res: http.ServerResponse, file: string, cache: number | string = 300, req?: http.IncomingMessage) {
     if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return send(res, 404, 'Not found', 'text/plain');
     const type = TYPES[path.extname(file).toLowerCase()] ?? 'application/octet-stream';
-    res.writeHead(200, { 'Content-Type': type.startsWith('text/') ? `${type}; charset=utf-8` : type, 'Cache-Control': `public, max-age=${cacheSec}` });
-    res.end(fs.readFileSync(file));
+    const mtime = fs.statSync(file).mtime;
+    mtime.setMilliseconds(0);
+    const cc = typeof cache === 'number' ? `public, max-age=${cache}` : cache;
+    const since = req?.headers['if-modified-since'] ? Date.parse(String(req.headers['if-modified-since'])) : NaN;
+    if (!isNaN(since) && mtime.getTime() <= since) { res.writeHead(304, { 'Cache-Control': cc, 'Last-Modified': mtime.toUTCString() }); return res.end(); }
+    res.writeHead(200, { 'Content-Type': type.startsWith('text/') ? `${type}; charset=utf-8` : type, 'Cache-Control': cc, 'Last-Modified': mtime.toUTCString() });
+    res.end(req?.method === 'HEAD' ? undefined : fs.readFileSync(file));
   }
 
   // ---------------------------------------------------------------- magic-link tokens
@@ -412,8 +425,9 @@ export function createApp(d: AppDeps): http.RequestListener {
       return send(res, 200, html, 'text/html');
     }
     let m: RegExpMatchArray | null;
-    if (method === 'GET' && (m = p.match(/^\/app\/ui\/(assets\/)?([\w.-]+\.(css|js|jpg|jpeg|png|svg|webp))$/)) && !m[2].startsWith('.')) {
-      return serveFile(res, path.join(UI_DIR, m[1] ? 'assets' : '', m[2]));
+    const getOrHead = method === 'GET' || method === 'HEAD'; // link checkers and crawlers send HEAD
+    if (getOrHead && (m = p.match(/^\/app\/ui\/(assets\/)?([\w.-]+\.(css|js|jpg|jpeg|png|svg|webp))$/)) && !m[2].startsWith('.')) {
+      return serveFile(res, path.join(UI_DIR, m[1] ? 'assets' : '', m[2]), 300, req);
     }
     if (method === 'GET' && p === '/login') {
       const f = path.join(UI_DIR, 'login.html');
@@ -426,11 +440,11 @@ export function createApp(d: AppDeps): http.RequestListener {
       return r?.report_html ? send(res, 200, r.report_html, 'text/html', { 'Content-Security-Policy': NO_SCRIPT_CSP }) : send(res, 404, 'No report yet.', 'text/plain');
     }
     if (preview && p.startsWith('/preview/')) return handlePreview(req, res, url, method);
-    if (method === 'GET' && !p.startsWith('/api/')) {
-      if (p === '/') return serveFile(res, path.join(SITE_DIR, 'index.html'), 60);
+    if (getOrHead && !p.startsWith('/api/')) {
+      if (p === '/') return serveFile(res, path.join(SITE_DIR, 'index.html'), SITE_CACHE.page, req);
       // RFC 9116 security contact (the only file served from a dot-folder).
-      if (p === '/.well-known/security.txt') return serveFile(res, path.join(SITE_DIR, '.well-known', 'security.txt'), 3600);
-      if ((m = p.match(/^\/((?:assets\/)?[\w-][\w.-]*)$/)) && TYPES[path.extname(m[1]).toLowerCase()]) return serveFile(res, path.join(SITE_DIR, m[1]));
+      if (p === '/.well-known/security.txt') return serveFile(res, path.join(SITE_DIR, '.well-known', 'security.txt'), 3600, req);
+      if ((m = p.match(/^\/((?:assets\/)?[\w-][\w.-]*)$/)) && TYPES[path.extname(m[1]).toLowerCase()]) return serveFile(res, path.join(SITE_DIR, m[1]), siteCache(m[1]), req);
       return send(res, 404, 'Not found', 'text/plain');
     }
     if (!p.startsWith('/api/')) return send(res, 404, { error: 'Not found' });

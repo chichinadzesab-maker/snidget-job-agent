@@ -442,3 +442,28 @@ main:focus{outline:none}
   .thumbs{margin-left:0}
 }
 @media (prefers-reduced-motion:reduce){.thumb{transition:none}}
+
+/* ---------- the Scout's sky (flight.js): Home hero, first hunt, sidebar, login. Replaces the old SVG flight map. */
+.sky-host{position:relative;overflow:hidden}
+.sky-cv{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
+.sky-scout{position:absolute;left:0;top:0;width:var(--sz,56px);height:var(--sz,56px);pointer-events:none;will-change:transform;z-index:2;filter:drop-shadow(0 8px 18px rgba(34,211,238,.22))}
+.sky-scout svg{width:100%;height:100%;display:block}
+.sky-hud{position:absolute;right:14px;top:12px;z-index:2;font:500 .72rem/1 var(--mono);color:var(--mut);padding:6px 9px;border-radius:999px;background:color-mix(in srgb,var(--card) 70%,transparent);box-shadow:inset 0 0 0 1px var(--line);opacity:0;transform:translateY(-4px);transition:opacity var(--t3) var(--ease),transform var(--t3) var(--ease);font-variant-numeric:tabular-nums}
+.sky-hud.on{opacity:1;transform:none}
+.hero .pic.sky-host{min-height:250px;padding:0;background:radial-gradient(70% 80% at 55% 45%,var(--c1-soft),transparent 75%),var(--bg2)}
+.hero .pic .legend{z-index:2}
+.hunt .radar.big.sky-host{height:clamp(210px,34vh,300px);padding:0;background:radial-gradient(70% 80% at 50% 45%,var(--c1-soft),transparent 75%),var(--bg2)}
+.onb aside .aside-map.sky-host{height:150px;padding:0}
+/* Home hero: the landing's voice, a notch quieter */
+.hero h1{font-weight:780;letter-spacing:-.045em;line-height:1.02}
+.hero .kicker{display:flex;align-items:center;gap:8px}
+.run .prog span{background:linear-gradient(90deg,var(--c1),var(--c2));box-shadow:0 0 12px color-mix(in srgb,var(--c2) 45%,transparent)}
+/* the catch, seen again: a one-time light trace around the first good fits after a search */
+.job.caught{position:relative}
+.job .trace{position:absolute;inset:-1px;border-radius:inherit;padding:1.5px;pointer-events:none;
+  background:linear-gradient(100deg,transparent 0 38%,var(--c2) 46%,var(--c3) 54%,transparent 62%) 0 0/320% 100% no-repeat;
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);
+  animation:trace 1.8s var(--ease) 2 both}
+@keyframes trace{from{background-position:110% 0;opacity:1}to{background-position:-10% 0;opacity:.9}}
+@media (max-width:760px){.hero .pic.sky-host{min-height:200px}.sky-hud{top:10px;right:10px}}
+@media (prefers-reduced-motion:reduce){.job .trace{animation:none;display:none}.sky-hud{transition:none}}

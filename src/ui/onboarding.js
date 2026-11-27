@@ -404,6 +404,8 @@ async function pollHunt() {
   $('#h-prog').style.width = pct + '%'; $('#h-pct').textContent = pct + '%';
   $('#h-phases').innerHTML = phaseChips(st, !r.running && r.exitCode === 0);
   const log = $('#h-log'); log.innerHTML = colorLog(r.lines); log.scrollTop = log.scrollHeight;
+  const waiting = r.running || (r.exitCode === null && !r.lines.length && !ONB.startErr);
+  document.dispatchEvent(new CustomEvent('snidget:run', { detail: { running: waiting, pct, exitCode: r.exitCode, st, live: true } })); // the Scout (flight.js)
   if (r.running || (r.exitCode === null && !r.lines.length && !ONB.startErr)) {
     $('#h-title').textContent = r.waitingForAi ? 'The AI is still reading your jobs' : r.status === 'queued' ? "You're next in line" : st.phase >= 1 ? PHASES[st.phase - 1] + '…' : 'Stretching my wings…';
     $('#h-sub').textContent = r.waitingForAi ? 'This can take up to an hour. You can close this page; your jobs will be waiting.' : r.status === 'queued' ? "I'll start in a moment." : statusLine(st);

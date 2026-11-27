@@ -23,6 +23,9 @@ export interface Source {
 export function guessWorkMode(text: string): Job['workMode'] {
   const t = text.toLowerCase();
   if (/\bhybrid\b/.test(t)) return 'hybrid';
+  // "4 days in clinic, 1 day remote" is hybrid, not remote.
+  if (/\b(\d|one|two|three|four)\s+days?\s+(a week\s+)?(in|at|on)\s+(the\s+)?(office|clinic|site|studio|store|hospital|campus)\b/.test(t)
+    && /\b(remote|work from home|wfh)\b/.test(t)) return 'hybrid';
   if (/\b(remote|home[- ]based|work from home|anywhere|distributed)\b|დისტანციურ/.test(t)) return 'remote';
   if (/\b(on[- ]?site|in[- ]office|office[- ]based)\b/.test(t)) return 'onsite';
   return 'unknown';

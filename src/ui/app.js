@@ -247,7 +247,9 @@ function parseRun(lines) {
   return st;
 }
 function phaseChips(st, finished) {
-  return PHASES.map((p, i) => `<span class="phase ${finished || st.phase > i + 1 ? 'done' : st.phase === i + 1 ? 'now' : ''}">${p}</span>`).join('');
+  // Online without Gmail drafts the "Preparing emails" step does nothing, so it isn't shown (indexes stay the same).
+  const emailsOn = !S?.hosted || !!S?.me?.features?.gmailSending;
+  return PHASES.map((p, i) => (i === 3 && !emailsOn ? '' : `<span class="phase ${finished || st.phase > i + 1 ? 'done' : st.phase === i + 1 ? 'now' : ''}">${p}</span>`)).join('');
 }
 function statusLine(st) {
   if (st.phase <= 1) return st.srcTotal ? `Searching ${st.sites.toLocaleString()} job sites… ${st.srcDone} of ${st.srcTotal} groups done, ${st.jobs.toLocaleString()} jobs seen` : 'Stretching my wings…';
@@ -291,6 +293,8 @@ async function pollRun() {
   $('#run-phases').innerHTML = phaseChips(st, !r.running && r.exitCode === 0);
   $('#run-btn').disabled = r.running; $('#jobs-run').disabled = r.running;
   $('#run-btn').textContent = r.running ? 'Hunting… (a few minutes)' : 'Find jobs now';
+  // the Scout on Home (flight.js) follows the real progress
+  document.dispatchEvent(new CustomEvent('snidget:run', { detail: { running: r.running, pct, exitCode: r.exitCode, st, live: !!pollRun.live } }));
   if (r.running) {
     $('#run-title').textContent = r.waitingForAi ? 'The AI is reading your jobs (this can take up to an hour). You can close this page. I keep going without you.' : r.status === 'queued' ? "You're next in line. I'll start in a moment." : statusLine(st);
     $('#last-run').textContent = waitLine();

@@ -24,7 +24,7 @@
   const reduced = () => !!(REDUCE && REDUCE.matches);
   const nf = new Intl.NumberFormat('en-US');
   const EXAMPLES = ['Data analyst', 'Nurse', 'Software engineer', 'Accountant', 'Marketing manager'];
-  const PLACES = [['', 'Anywhere'], ['Remote', 'Remote'], ['United States', 'United States'], ['United Kingdom', 'United Kingdom'], ['Canada', 'Canada'],
+  const PLACES = [['', 'United States'], ['Remote', 'Remote (US)'], ['Worldwide', 'Worldwide'], ['United Kingdom', 'United Kingdom'], ['Canada', 'Canada'],
     ['California', 'California'], ['Texas', 'Texas'], ['New York', 'New York'], ['Florida', 'Florida'], ['Washington', 'Washington']];
 
   function h(tag, cls, text, attrs) {

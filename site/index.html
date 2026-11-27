@@ -11,13 +11,15 @@
 
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Snidget","url":"https://snidget.online/","applicationCategory":"BusinessApplication","operatingSystem":"Web","description":"An AI job agent that checks about 2,700 job sites every day, matches roles to your CV and explains why each job fits.","image":"https://snidget.online/og.png","offers":[{"@type":"Offer","name":"Free","price":"0","priceCurrency":"USD"},{"@type":"Offer","name":"Pro","price":"11.99","priceCurrency":"USD","description":"Per month, renews monthly until cancelled"},{"@type":"Offer","name":"Max","price":"23.99","priceCurrency":"USD","description":"Per month, renews monthly until cancelled"}],"publisher":{"@type":"Person","name":"Saba Tchitchinadze","address":{"@type":"PostalAddress","addressLocality":"Kutaisi","addressCountry":"GE"},"email":"hello@snidget.online"}}</script><script src="/app/ui/a.js" defer></script></head>
 <body>
+<a class="skip" href="#q">Skip to the job search</a>
 <canvas id="sky" aria-hidden="true"></canvas>
 <div id="veil" aria-hidden="true"></div>
 
 <header class="nav"><div class="nav-in">
   <a class="logo" href="/" aria-label="Snidget home"><span class="logo-mark" data-char></span><span data-brand>Snidget</span></a>
-  <nav class="links" aria-label="Main"><a href="#how">How it works</a><a href="#pricing">Pricing</a><a href="/help.html">Help</a><a href="/login">Sign in</a></nav>
+  <nav class="links" aria-label="Main"><a href="#how">How it works</a><a href="#pricing">Pricing</a><a href="/help.html">Help</a></nav>
   <button class="motion" id="motion" type="button" aria-pressed="false">Pause motion</button>
+  <a class="signin" href="/login">Sign in</a>
   <a class="btn sm" href="/app">Try it free</a>
 </div></header>
 
@@ -32,7 +34,7 @@
       <div class="ask-row">
         <input id="q" name="q" maxlength="60" placeholder="Data analyst" spellcheck="false" enterkeyhint="search">
         <select id="where" name="where" aria-label="Where">
-          <option value="">Anywhere</option><option value="Remote">Remote</option><option value="United States">United States</option>
+          <option value="">United States</option><option value="Remote">Remote (US)</option><option value="Worldwide">Worldwide</option>
           <option value="California">California</option><option value="Texas">Texas</option><option value="New York">New York</option><option value="Florida">Florida</option>
         </select>
         <button class="btn" id="go" type="submit">Send the scout <span aria-hidden="true">→</span></button>
@@ -40,14 +42,15 @@
     </form>
     <p class="or mono"><a href="/app">Upload your CV — it's free</a> · no card needed</p>
   </div>
-  <div class="catch" id="catch" aria-live="polite"></div>
+  <div class="catch" id="catch"></div>
+  <p class="sr" id="catchSay" aria-live="polite"></p>
   <p class="hud mono" id="hud" aria-hidden="true"></p>
   <p class="tip mono" id="hint" aria-hidden="true">Every light is a job site. Tap one.</p>
 </section>
 
 <section class="live" aria-label="Live numbers">
   <div><b data-stat="jobsCheckedToday">—</b><span>jobs checked in the last 24 hours</span></div>
-  <div><b data-stat="companiesHiring">—</b><span>companies hiring this week</span></div>
+  <div><b data-stat="companiesHiring">—</b><span>companies with an open job we saw this week</span></div>
   <div><b data-stat="newToday">—</b><span>new jobs today</span></div>
 </section>
 
@@ -65,7 +68,7 @@
   <p class="label mono">What you get</p>
   <h2 class="h2 reveal">Fewer tabs.<br><span class="dim">More good options.</span></h2>
   <div class="feat">
-    <div class="reveal"><h3>~2,700 sites, one list</h3><p>Greenhouse, Lever and Ashby company boards, remote boards, government and tech boards. Checked daily.</p></div>
+    <div class="reveal"><h3>~2,700 job sites, one list</h3><p>Company career pages on Greenhouse, Lever, Ashby and more, plus remote, government and tech job boards. Checked daily.</p></div>
     <div class="reveal"><h3>A reason for every job</h3><p>I compare each posting with your CV and say why it fits, or why it's only a maybe.</p></div>
     <div class="reveal"><h3>Nothing sent without you</h3><p>For email jobs I write the email. You open it in Gmail, check it and press Send yourself.</p></div>
     <div class="reveal"><h3>Your data is yours</h3><p>Export or delete your account any time. We never sell your data.</p></div>
@@ -76,20 +79,23 @@
   <p class="label mono">Pricing</p>
   <h2 class="h2 reveal">Simple pricing.<br><span class="dim">Cancel any time.</span></h2>
   <div class="prices">
-    <div class="price"><h3>Free</h3><div class="amt">$0</div><span class="renew">No card needed</span><ul><li>All ~2,700 sites, checked daily</li><li>50 jobs read by the AI a day</li><li>One-click "Open in Gmail" emails and a tracker</li></ul><a class="btn ghost" href="/app">Start free</a></div>
+    <div class="price"><h3>Free</h3><div class="amt">$0</div><span class="renew">No card needed</span><ul><li>All ~2,700 job sites, checked daily</li><li>50 jobs read by the AI a day</li><li>One-click "Open in Gmail" emails and a tracker</li></ul><a class="btn ghost" href="/app">Start free</a></div>
     <div class="price pop"><span class="tagline mono">Recommended</span><h3>Pro</h3><div class="amt">$11.99<small>/mo</small></div><span class="renew">Renews monthly until you cancel</span><ul><li>Everything in Free</li><li>300 jobs read by the AI a day (Free: 50)</li><li>More good fits and maybes every day</li></ul><a class="btn" href="/app">Choose Pro</a></div>
     <div class="price"><h3>Max</h3><div class="amt">$23.99<small>/mo</small></div><span class="renew">Renews monthly until you cancel</span><ul><li>Everything in Pro</li><li>600 jobs read by the AI a day and 2 full searches a day (Pro: 300 and 1)</li></ul><a class="btn ghost" href="/app">Choose Max</a></div>
   </div>
+  <p class="plain">Snidget isn't a job board: employers don't pay us and we don't post jobs. I search public postings for you. And I never write or edit your CV — it only tells me what to look for.</p>
   <p class="small-print">Prices in USD per month, renewing monthly until you cancel; taxes may be added at checkout. Payments are handled by Paddle. 14-day refund: see the <a href="/refund.html">refund policy</a>.</p>
 </section>
 
 <section class="faq" id="faq">
   <p class="label mono">Questions</p>
+  <details><summary>Is Snidget a job board?</summary><p>No. Employers don't pay us and we don't post jobs. I search public postings on company career pages and public job boards for you, and every job links to the employer's own page.</p></details>
+  <details><summary>Will you write or change my CV?</summary><p>No. I never write or edit your CV. It only tells me what to look for: your roles, skills and languages. Your CV stays exactly as you made it.</p></details>
   <details><summary>Will it get me a job?</summary><p>Nobody can honestly promise that, so be careful with anyone who does. Snidget saves you hours of searching and shows you more relevant openings. The rest is up to you and the market (and the market owes you a reply).</p></details>
   <details><summary>Does it send applications without asking?</summary><p>No. It shows you jobs, and for email jobs it writes the email. You open it in Gmail, check it and press Send yourself. Nothing goes out without your OK.</p></details>
   <details><summary>What happens to my CV?</summary><p>It is processed by a third-party AI service (Anthropic Claude) to match jobs. We don't sell it. You can delete it any time. See the <a href="/privacy.html">privacy policy</a>.</p></details>
   <details><summary>Are the jobs in "Try me" real?</summary><p>Yes. They come from the same live list your scout searches, counted over the last 7 days. Matching to your CV, with the reason why, starts when you sign up.</p></details>
-  <details><summary>Which countries does it cover?</summary><p>We start with the USA and add more regions over time. Many sources are global and remote.</p></details>
+  <details><summary>Which countries does it cover?</summary><p>The USA. "Try me" shows jobs in the US and remote jobs open to the US; choose "Worldwide" to see every country. Many sources are global and remote, and more regions come later.</p></details>
   <details><summary>Can I cancel?</summary><p>Yes, any time, and there is a 14-day refund. See <a href="/refund.html">refunds</a>.</p></details>
 </section>
 

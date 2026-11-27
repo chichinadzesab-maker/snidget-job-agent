@@ -42,9 +42,11 @@ test('counts only fresh matching jobs, expands titles, and labels the window', a
   try {
     const r = await a.call('GET', '/api/public/try?q=data%20analyst');
     assert.equal(r.status, 200);
-    // Data Analyst (Acme), Senior Data Analyst + Data Analyst II (Beta), BI Analyst (Gamma), Analytics Engineer (Delta); OldCo excluded
-    assert.equal(r.json.count, 5);
-    assert.equal(r.json.companies, 4);
+    // US by default: Data Analyst (Acme), Senior Data Analyst + Data Analyst II (Beta), Analytics Engineer (Delta); OldCo too old,
+    // BI Analyst (Gamma) is in London
+    assert.equal(r.json.count, 4);
+    assert.equal(r.json.companies, 3);
+    assert.equal(r.json.where, 'United States');
     assert.equal(r.json.windowDays, 7);
     assert.equal(r.json.windowLabel, 'last 7 days');
     assert.match(r.json.message, /last 7 days/);
@@ -62,6 +64,10 @@ test('where: remote, a state (code or name), a country', async () => {
   const a = await api();
   try {
     assert.equal((await a.call('GET', '/api/public/try?q=data%20analyst&where=Remote')).json.count, 1);
+    const world = await a.call('GET', '/api/public/try?q=data%20analyst&where=Worldwide');
+    assert.equal(world.json.count, 5); // + London
+    assert.equal(world.json.where, 'Worldwide');
+    assert.equal((await a.call('GET', '/api/public/try?q=data%20analyst&where=United%20States')).json.count, 4);
     assert.equal((await a.call('GET', '/api/public/try?q=data%20analyst&where=TX')).json.count, 2);
     assert.equal((await a.call('GET', '/api/public/try?q=data%20analyst&where=Texas')).json.count, 2);
     const uk = await a.call('GET', '/api/public/try?q=data%20analyst&where=United%20Kingdom');
@@ -164,7 +170,7 @@ test('stats: real counts, cached', async () => {
     assert.equal(r.status, 200);
     assert.equal(r.json.jobsCheckedThisWeek, 10);
     assert.equal(r.json.jobsCheckedToday, 10);
-    assert.equal(r.json.newThisWeek, 10);
+    assert.equal(r.json.newThisWeek, 9); // OldCo was first seen this week but posted 30 days ago: not new
     assert.equal(r.json.jobSources, 1);
     assert.equal(r.json.companiesHiring, 9); // Acme Beta Gamma Delta OldCo Epsilon Zeta Eta Theta
     assert.ok(r.json.asOf);
@@ -186,5 +192,24 @@ test('widget files and the noindex demo page are served without login', async ()
     const demo = await a.call('GET', '/try-demo.html');
     assert.equal(demo.status, 200);
     assert.match(demo.text, /noindex/);
+  } finally { await a.close(); }
+});
+
+test('landing files: sensible caching (not no-store), HEAD works, repeat visits get 304', async () => {
+  const a = await api();
+  try {
+    const html = await a.call('GET', '/');
+    assert.equal(html.status, 200);
+    assert.equal(html.headers.get('cache-control'), 'public, max-age=60');
+    const js = await a.call('GET', '/landing.js');
+    assert.equal(js.headers.get('cache-control'), 'public, max-age=300, stale-while-revalidate=86400');
+    const lm = js.headers.get('last-modified')!;
+    assert.ok(lm);
+    assert.equal((await a.call('GET', '/landing.js', { headers: { 'If-Modified-Since': lm } })).status, 304);
+    assert.match((await a.call('GET', '/favicon.svg')).headers.get('cache-control')!, /max-age=86400/);
+    const head = await a.call('HEAD', '/landing.css');
+    assert.equal(head.status, 200);
+    assert.equal(head.text, '');
+    assert.equal((await a.call('HEAD', '/')).status, 200);
   } finally { await a.close(); }
 });
