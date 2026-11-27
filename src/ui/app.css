@@ -455,7 +455,7 @@ main:focus{outline:none}
 .hunt .radar.big.sky-host{height:clamp(210px,34vh,300px);padding:0;background:radial-gradient(70% 80% at 50% 45%,var(--c1-soft),transparent 75%),var(--bg2)}
 .onb aside .aside-map.sky-host{height:150px;padding:0}
 /* Home hero: the landing's voice, a notch quieter */
-.hero h1{font-weight:780;letter-spacing:-.045em;line-height:1.02}
+.hero h1{font-weight:780;letter-spacing:-.03em;line-height:1.04}
 .hero .kicker{display:flex;align-items:center;gap:8px}
 .run .prog span{background:linear-gradient(90deg,var(--c1),var(--c2));box-shadow:0 0 12px color-mix(in srgb,var(--c2) 45%,transparent)}
 /* the catch, seen again: a one-time light trace around the first good fits after a search */

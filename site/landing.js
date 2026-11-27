@@ -135,6 +135,8 @@
 
   // ---------- word shapes (sampled from an offscreen canvas)
   var off = document.createElement('canvas'), ox = off.getContext('2d', { willReadFrequently: true }), cache = {};
+  // Word shapes made before the brand font (Sora) finished loading used a fallback font: forget them once it's ready.
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { for (var k in cache) delete cache[k]; });
   function wordRegion() { return small ? { x: 16, y: 84, w: W - 32, h: H * 0.28 } : { x: W * 0.55, y: H * 0.24, w: W * 0.39, h: H * 0.46 }; }
   function textShape(str) {
     var r = wordRegion(), key = str + '|' + W + 'x' + H; if (cache[key]) return cache[key];

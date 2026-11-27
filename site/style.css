@@ -6,7 +6,7 @@ a{color:var(--c2);text-underline-offset:2px;text-decoration-thickness:1px}a:hove
 ::selection{background:var(--c1-soft)}
 .wrap{max-width:1120px;margin:0 auto;padding:0 24px}
 h1,h2,h3{line-height:1.1;margin:0 0 .5em;font-family:var(--display);color:var(--text)}
-h1{font-size:clamp(2.4rem,5.6vw,4.1rem);font-weight:650;letter-spacing:-.045em;line-height:1.02}
+h1{font-size:clamp(2.4rem,5.6vw,4.1rem);font-weight:650;letter-spacing:-.03em;line-height:1.05}
 h2{font-size:clamp(1.75rem,3.4vw,2.6rem);font-weight:650;letter-spacing:-.035em}
 h3{font-size:1.05rem;font-weight:620;letter-spacing:-.015em;line-height:1.3}
 p{margin:0 0 1em}
@@ -139,7 +139,7 @@ section{padding:104px 0;position:relative}
 .prices{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;align-items:stretch}
 .price{display:flex;flex-direction:column;padding:26px}
 .price h3{font:500 .8rem/1.3 var(--mono);color:var(--mut);margin:0 0 10px}
-.price .amt{font:650 2.6rem/1 var(--display);letter-spacing:-.045em;font-variant-numeric:tabular-nums}
+.price .amt{font:650 2.6rem/1 var(--display);letter-spacing:-.03em;font-variant-numeric:tabular-nums}
 .price .amt small{font-size:.9rem;color:var(--mut);font-weight:450;letter-spacing:0}
 .price .renew{display:block;font-size:.8rem;color:var(--faint);margin:10px 0 0;min-height:1.3em}
 .price ul{list-style:none;padding:0;margin:22px 0 26px;display:grid;gap:10px;color:var(--mut);font-size:.92rem;flex:1}

@@ -1,3 +1,7 @@
+/* Brand fonts (self-hosted, SIL OFL; licenses: /assets/fonts-license.txt): Sora for text and headlines, Geist Mono for small labels. */
+@font-face{font-family:"Sora";src:url("/assets/sora.woff2") format("woff2");font-weight:100 800;font-style:normal;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Sora";src:url("/assets/sora-ext.woff2") format("woff2");font-weight:100 800;font-style:normal;font-display:swap;unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"Geist Mono";src:url("/assets/geist-mono.woff2") format("woff2");font-weight:100 900;font-style:normal;font-display:swap}
 /* Snidget design tokens: ONE source for the app (/app/ui/tokens.css), the login page and every site page.
    Dark is the default. Light: [data-theme=light] (app toggle), or the OS setting on pages with <html class="auto-theme">.
    Direction + rationale: design/DESIGN-DIRECTION.md */
@@ -17,9 +21,9 @@
   --shadow2:0 24px 60px -12px rgba(0,0,0,.6),0 0 0 1px rgba(160,170,230,.12);
   --glow1:rgba(124,92,255,.10);--glow2:rgba(34,211,238,.06);
   /* type */
-  --sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI Variable Text","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
-  --display:ui-sans-serif,system-ui,-apple-system,"Segoe UI Variable Display","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
-  --mono:ui-monospace,"Cascadia Code","SF Mono",SFMono-Regular,Menlo,Consolas,monospace;
+  --sans:"Sora",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --display:"Sora",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:"Geist Mono",ui-monospace,"Cascadia Code","SF Mono",Menlo,Consolas,monospace;
   /* shape + motion */
   --r1:6px;--r2:10px;--r3:14px;--r4:20px;--r:14px;
   --ease:cubic-bezier(.2,.8,.2,1);--t1:.12s;--t2:.2s;--t3:.32s;
