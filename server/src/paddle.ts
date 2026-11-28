@@ -1,8 +1,9 @@
 import crypto from 'node:crypto';
 import type { Config } from './config.ts';
 import { hmacHex, safeEqual } from './crypto.ts';
-import { tx, type Pool } from './db.ts';
-import { trackBilling } from './analytics.ts';
+import type { Pool } from './db.ts';
+import { processEvent, type WebhookResult } from './billing/core.ts';
+import type { NormalizedEvent, SubStatus } from './billing/types.ts';
 
 // Paddle Billing webhooks. Checked against developer.paddle.com on 2026-11-25:
 //  - header `Paddle-Signature: ts=<unix seconds>;h1=<hex>` (more than one h1 during secret rotation)
@@ -43,124 +44,48 @@ export function signPaddle(rawBody: string, secret: string, ts = Math.floor(Date
   return `ts=${ts};h1=${hmacHex(secret, `${ts}:${rawBody}`)}`;
 }
 
-const STATUSES = new Set(['active', 'trialing', 'past_due', 'paused', 'canceled']);
+const STATUSES = new Set<SubStatus>(['active', 'trialing', 'past_due', 'paused', 'canceled']);
 
-export interface WebhookResult { status: number; outcome: string }
+export type { WebhookResult };
+
+/** Paddle event -> normalized event (billing/core.ts applies it, same rules for every provider). */
+export function parsePaddleEvent(cfg: Config, ev: any): NormalizedEvent {
+  const type: string = ev.event_type;
+  const data = ev.data ?? {};
+  const base = {
+    provider: 'paddle' as const, eventId: String(ev.event_id), type,
+    occurredAt: ev.occurred_at ? new Date(ev.occurred_at) : new Date(), userIdHint: data?.custom_data?.user_id ?? null,
+  };
+  if (type.startsWith('subscription.')) {
+    const priceIds: string[] = (data.items ?? []).map((i: any) => i?.price?.id).filter(Boolean);
+    return {
+      ...base, kind: 'subscription', analytics: { type, data },
+      sub: {
+        id: data.id, customerId: data.customer_id ?? null,
+        status: STATUSES.has(data.status) ? data.status : 'active', providerStatus: data.status ?? null,
+        priceId: priceIds[0] ?? null, planId: priceIds.map((p) => cfg.paddle.prices[p]).find(Boolean) ?? null,
+        periodEnd: data.current_billing_period?.ends_at ? new Date(data.current_billing_period.ends_at) : null,
+        cancelAtPeriodEnd: data.scheduled_change?.action === 'cancel',
+      },
+    };
+  }
+  // Access changes come from subscription.* events (they carry the full state). Here we only link the customer.
+  if (type === 'transaction.completed' || type === 'transaction.paid') {
+    return { ...base, kind: 'link', subscriptionId: data.subscription_id ?? null, customerId: data.customer_id ?? null };
+  }
+  // Chargeback: remove paid access at once. Refunds: Paddle also sends subscription.canceled when the plan ends.
+  if ((type === 'adjustment.created' || type === 'adjustment.updated') && /^chargeback/.test(String(data.action ?? ''))) {
+    return { ...base, kind: 'chargeback', subscriptionId: data.subscription_id ?? null, customerId: data.customer_id ?? null };
+  }
+  return { ...base, kind: 'ignore', reason: 'type' };
+}
 
 /** Stores the event (idempotent by event_id) and applies it. Never throws for bad events: answers 200 so Paddle stops retrying. */
 export async function handlePaddleEvent(pool: Pool, cfg: Config, rawBody: string): Promise<WebhookResult> {
   let ev: any;
   try { ev = JSON.parse(rawBody); } catch { return { status: 400, outcome: 'bad json' }; }
   if (!ev?.event_id || !ev?.event_type) return { status: 400, outcome: 'not a Paddle event' };
-
-  const inserted = await pool.query(
-    `insert into public.webhook_events (event_id, provider, event_type, occurred_at, payload) values ($1,'paddle',$2,$3,$4)
-     on conflict (event_id) do nothing returning event_id`,
-    [ev.event_id, ev.event_type, ev.occurred_at ?? null, ev]);
-  if (!inserted.rowCount) {
-    const prev = (await pool.query('select processed_at from public.webhook_events where event_id = $1', [ev.event_id])).rows[0];
-    if (prev?.processed_at) return { status: 200, outcome: 'duplicate' };
-    // received before but processing failed: try again below
-  }
-  try {
-    const { outcome, userId } = await applyEvent(pool, cfg, ev);
-    if (outcome === 'applied' && userId && String(ev.event_type).startsWith('subscription.')) {
-      await trackBilling(pool, ev.event_type, ev.data, userId, (ev.data?.items ?? []).map((i: any) => cfg.paddle.prices[i?.price?.id]).find(Boolean));
-    }
-    await pool.query('update public.webhook_events set processed_at = now(), outcome = $2, user_id = $3 where event_id = $1', [ev.event_id, outcome, userId]);
-    return { status: 200, outcome };
-  } catch (e) {
-    await pool.query('update public.webhook_events set outcome = $2 where event_id = $1', [ev.event_id, `error: ${(e as Error).message.slice(0, 300)}`]);
-    return { status: 500, outcome: 'error' }; // Paddle retries
-  }
-}
-
-async function findUser(c: { query: Pool['query'] }, data: any, subscriptionId: string | null): Promise<string | null> {
-  const fromCustom = data?.custom_data?.user_id;
-  if (typeof fromCustom === 'string' && /^[0-9a-f-]{36}$/i.test(fromCustom)) {
-    const ok = await c.query('select 1 from auth.users where id = $1', [fromCustom]);
-    if (ok.rowCount) return fromCustom;
-  }
-  if (subscriptionId) {
-    const r = await c.query(`select user_id from public.subscriptions where provider = 'paddle' and provider_subscription_id = $1`, [subscriptionId]);
-    if (r.rowCount) return r.rows[0].user_id;
-  }
-  if (data?.customer_id) {
-    const r = await c.query(`select user_id from public.subscriptions where provider = 'paddle' and provider_customer_id = $1`, [data.customer_id]);
-    if (r.rowCount) return r.rows[0].user_id;
-  }
-  return null;
-}
-
-async function applyEvent(pool: Pool, cfg: Config, ev: any): Promise<{ outcome: string; userId: string | null }> {
-  const type: string = ev.event_type;
-  const data = ev.data ?? {};
-  const occurred = ev.occurred_at ? new Date(ev.occurred_at) : new Date();
-
-  if (type.startsWith('subscription.')) {
-    return tx(pool, async (c) => {
-      const uid = await findUser(c, data, data.id);
-      if (!uid) return { outcome: 'no_user', userId: null };
-      const cur = (await c.query('select * from public.subscriptions where user_id = $1 for update', [uid])).rows[0];
-      // Out-of-order protection: an older event never overwrites newer state.
-      if (cur?.last_event_at && new Date(cur.last_event_at) >= occurred && cur.provider_subscription_id === data.id) {
-        return { outcome: 'ignored_old', userId: uid };
-      }
-      // A different (older) subscription must not overwrite the user's current one.
-      if (cur?.provider_subscription_id && cur.provider_subscription_id !== data.id && cur.last_event_at && new Date(cur.last_event_at) > occurred) {
-        return { outcome: 'ignored_old', userId: uid };
-      }
-      const priceIds: string[] = (data.items ?? []).map((i: any) => i?.price?.id).filter(Boolean);
-      const planId = priceIds.map((p) => cfg.paddle.prices[p]).find(Boolean);
-      if (!planId) return { outcome: `unknown_price ${priceIds.join(',')}`, userId: uid };
-      const status = STATUSES.has(data.status) ? data.status : 'active';
-      let periodEnd: Date | null = data.current_billing_period?.ends_at ? new Date(data.current_billing_period.ends_at) : null;
-      if (status === 'past_due') {
-        // Grace period while Paddle retries the card: keep access for N days after the failed renewal.
-        const grace = new Date(occurred.getTime() + cfg.paddle.pastDueGraceDays * 86_400_000);
-        if (!periodEnd || periodEnd < grace) periodEnd = grace;
-      }
-      if (status === 'canceled' && periodEnd && periodEnd < occurred) periodEnd = null;
-      await c.query(
-        `insert into public.subscriptions as s (user_id, plan_id, status, provider, provider_customer_id, provider_subscription_id,
-            provider_price_id, provider_status, current_period_end, cancel_at_period_end, last_event_at)
-         values ($1,$2,$3,'paddle',$4,$5,$6,$7,$8,$9,$10)
-         on conflict (user_id) do update set plan_id = excluded.plan_id, status = excluded.status, provider = 'paddle',
-           provider_customer_id = coalesce(excluded.provider_customer_id, s.provider_customer_id),
-           provider_subscription_id = excluded.provider_subscription_id, provider_price_id = excluded.provider_price_id,
-           provider_status = excluded.provider_status, current_period_end = excluded.current_period_end,
-           cancel_at_period_end = excluded.cancel_at_period_end, last_event_at = excluded.last_event_at`,
-        [uid, planId, status, data.customer_id ?? null, data.id, priceIds[0] ?? null, data.status ?? null, periodEnd,
-          data.scheduled_change?.action === 'cancel', occurred]);
-      return { outcome: 'applied', userId: uid };
-    });
-  }
-
-  if (type === 'transaction.completed' || type === 'transaction.paid') {
-    // Access changes come from subscription.* events (they carry the full state). Here we only link the customer.
-    return tx(pool, async (c) => {
-      const uid = await findUser(c, data, data.subscription_id ?? null);
-      if (!uid) return { outcome: 'no_user', userId: null };
-      if (data.customer_id) {
-        await c.query(`update public.subscriptions set provider = 'paddle', provider_customer_id = coalesce(provider_customer_id, $2) where user_id = $1`, [uid, data.customer_id]);
-      }
-      return { outcome: 'linked', userId: uid };
-    });
-  }
-
-  if (type === 'adjustment.created' || type === 'adjustment.updated') {
-    // Chargeback: remove paid access at once. Refunds: Paddle also sends subscription.canceled when the plan ends.
-    if (!/^chargeback/.test(String(data.action ?? ''))) return { outcome: 'ignored_type', userId: null };
-    return tx(pool, async (c) => {
-      const uid = await findUser(c, data, data.subscription_id ?? null);
-      if (!uid) return { outcome: 'no_user', userId: null };
-      await c.query(`update public.subscriptions set status = 'canceled', current_period_end = null, cancel_at_period_end = false,
-                     last_event_at = greatest(coalesce(last_event_at, $2), $2) where user_id = $1`, [uid, occurred]);
-      return { outcome: 'chargeback', userId: uid };
-    });
-  }
-
-  return { outcome: 'ignored_type', userId: null };
+  return processEvent({ cfg, pool, fetchImpl: fetch }, null, parsePaddleEvent(cfg, ev), ev);
 }
 
 /** Paddle customer portal link (temporary; do not cache). */

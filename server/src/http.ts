@@ -12,7 +12,9 @@ import { disconnectGmail, finishGmailAuth, startGmailAuth } from './gmail-web.ts
 import { signHs256, verifyJwt, type JwtOptions } from './jwt.ts';
 import { planOut, profileFromRow, profileToRow, settingsFromRow, settingsToRow, type PlanRow } from './mappers.ts';
 import { loginPage, previewCheckoutPage, previewPortalPage } from './pages.ts';
-import { fakeId, handlePaddleEvent, portalUrl, priceForPlan, signPaddle, verifyPaddleSignature } from './paddle.ts';
+import { fakeId, priceForPlan, signPaddle } from './paddle.ts';
+import { enabledProviders, methodsForPlan, providerById, type SubRow } from './billing/index.ts';
+import { entitledNow, processEvent } from './billing/core.ts';
 import { addUsage, planFor, rateLimit, runLimitMessage, reportRows, runsToday, totals, usageToday } from './repo.ts';
 import type { AuthAdmin, Storage } from './storage.ts';
 import { checkUnsubscribe, loginEmail, sendEmail, type Mailer } from './email.ts';
@@ -197,9 +199,11 @@ export function createApp(d: AppDeps): http.RequestListener {
       mode: preview ? 'preview' : 'production',
       user: { id: u.id, email: u.email || (await pool.query('select email from public.profiles where id = $1', [u.id])).rows[0]?.email || '' },
       plan: planOut(plan),
-      subscription: sub ? { planId: sub.plan_id, status: sub.status, currentPeriodEnd: sub.current_period_end, cancelAtPeriodEnd: sub.cancel_at_period_end, provider: sub.provider } : null,
+      subscription: sub ? { planId: sub.plan_id, status: sub.status, currentPeriodEnd: sub.current_period_end, cancelAtPeriodEnd: sub.cancel_at_period_end, provider: sub.provider,
+        // PayPal has no merchant billing page: Account shows its own Cancel button (POST /api/billing/cancel).
+        selfCancel: !preview && sub.provider === 'paypal' && sub.status === 'active' && !sub.cancel_at_period_end && !!sub.provider_subscription_id } : null,
       usage: { day: new Date().toISOString().slice(0, 10), candidates: usage.candidates, aiJobs: usage.ai_jobs, drafts: usage.drafts, sends: usage.sends, runs: await runsToday(pool, u.id) },
-      features: { digest: !!d.mailer, gmail: cfg.gmail.enabled && plan.allow_gmail, gmailSending: cfg.gmail.enabled && cfg.gmail.sendEnabled && plan.allow_gmail, billing: preview || !!(cfg.paddle.clientToken && Object.keys(cfg.paddle.prices).length) },
+      features: { digest: !!d.mailer, gmail: cfg.gmail.enabled && plan.allow_gmail, gmailSending: cfg.gmail.enabled && cfg.gmail.sendEnabled && plan.allow_gmail, billing: preview || enabledProviders(cfg).length > 0 },
     };
   }
 
@@ -375,12 +379,19 @@ export function createApp(d: AppDeps): http.RequestListener {
       return send(res, 308, '', 'text/plain', { Location: cfg.appUrl + (req.url ?? '/') });
     }
 
-    // Paddle webhook: raw body first, signature before anything else.
-    if (method === 'POST' && p === '/webhooks/paddle') {
+    // Payment webhooks (/webhooks/paddle, /webhooks/paypal, /webhooks/dodo): no login, never redirected (see above),
+    // raw body first, signature before anything else. Only verified events are stored.
+    const wh = method === 'POST' ? /^\/webhooks\/(paddle|paypal|dodo)$/.exec(p) : null;
+    if (wh) {
       const raw = await readBody(req, MAX_JSON);
-      const v = verifyPaddleSignature(raw, req.headers['paddle-signature'] as string | undefined, cfg.paddle.webhookSecrets, cfg.paddle.toleranceSec);
-      if (!v.ok) { d.log?.(`paddle webhook rejected: ${v.reason}`); return send(res, 401, { error: 'invalid signature' }); }
-      const r = await handlePaddleEvent(pool, cfg, raw.toString('utf8'));
+      const prov = providerById(wh[1])!;
+      const ctx = { cfg, pool, fetchImpl };
+      const v = await prov.verifyAndParseWebhook(ctx, req, raw);
+      if (!v.ok) {
+        d.log?.(`${prov.id} webhook rejected: ${v.reason}`);
+        return send(res, v.status, { error: v.status === 401 ? 'invalid signature' : v.status >= 500 ? 'try again later' : 'bad request' });
+      }
+      const r = await processEvent(ctx, prov, v.event, v.payload);
       return send(res, r.status, { ok: r.status === 200, outcome: r.outcome });
     }
 
@@ -737,35 +748,76 @@ export function createApp(d: AppDeps): http.RequestListener {
 
       case 'GET /api/billing/plans': {
         const plans = (await pool.query('select * from public.plans order by price_cents')).rows as PlanRow[];
-        return send(res, 200, plans.map((pl) => ({ ...planOut(pl), purchasable: pl.price_cents > 0 && !!priceForPlan(cfg, pl.id) })));
+        return send(res, 200, plans.map((pl) => {
+          // Preview: the fake Paddle checkout stands in for every method, so both buttons can be tried.
+          const methods = pl.price_cents <= 0 ? [] : preview
+            ? (priceForPlan(cfg, pl.id) ? [{ provider: 'paddle', method: 'card' }, { provider: 'paypal', method: 'paypal' }] : [])
+            : methodsForPlan(cfg, pl.id);
+          return { ...planOut(pl), purchasable: methods.length > 0, methods };
+        }));
       }
       case 'POST /api/billing/checkout': {
-        const { planId } = await json();
+        const { planId, provider } = await json();
         const plan = (await pool.query('select * from public.plans where id = $1 and price_cents > 0', [planId])).rows[0];
-        const priceId = plan ? priceForPlan(cfg, plan.id) : null;
-        if (!plan || !priceId) throw new HttpError(400, "This plan isn't available right now. Please try again later.");
-        await track(pool, 'plan_checkout_opened', uid, { plan: String(plan.id) });
-        if (preview) return send(res, 200, { kind: 'redirect', url: `/preview/checkout?plan=${encodeURIComponent(plan.id)}` });
-        if (!cfg.paddle.clientToken) throw new HttpError(503, "Payments aren't open yet. Please try again later.");
-        const email = (await pool.query('select email from public.profiles where id = $1', [uid])).rows[0]?.email ?? u.email;
-        return send(res, 200, {
-          kind: 'paddle-js', environment: cfg.paddle.environment, clientToken: cfg.paddle.clientToken, priceId,
-          customer: { email }, customData: { user_id: uid }, successUrl: `${cfg.appUrl}/app?checkout=success`,
-        });
+        if (!plan) throw new HttpError(400, "This plan isn't available right now. Please try again later.");
+        if (preview) {
+          if (!priceForPlan(cfg, plan.id)) throw new HttpError(400, "This plan isn't available right now. Please try again later.");
+          await track(pool, 'plan_checkout_opened', uid, { plan: String(plan.id) });
+          return send(res, 200, { kind: 'redirect', url: `/preview/checkout?plan=${encodeURIComponent(plan.id)}` });
+        }
+        const offered = methodsForPlan(cfg, plan.id);
+        const pick = provider ? offered.find((m) => m.provider === provider) : offered[0];
+        if (!pick) throw new HttpError(offered.length ? 400 : 503, offered.length ? "This payment method isn't available right now. Please pick another one." : "Payments aren't open yet. Please try again later.");
+        // One paid subscription at a time: a second one would charge twice. Switching = cancel first (paid month is kept).
+        const cur = (await pool.query('select * from public.subscriptions where user_id = $1', [uid])).rows[0] as SubRow | undefined;
+        if (cur?.provider_subscription_id && entitledNow(cur) && cur.status !== 'canceled' && !cur.cancel_at_period_end) {
+          throw new HttpError(409, cur.provider === 'paddle'
+            ? 'You already have a paid plan. To switch, open "Cancel, pause or manage billing" in Account.'
+            : 'You already have a paid plan. To switch, cancel it in Account first (you keep it until the end of the paid month), then pick the new plan.');
+        }
+        await track(pool, 'plan_checkout_opened', uid, { plan: String(plan.id), provider: pick.provider });
+        const email = (await pool.query('select email from public.profiles where id = $1', [uid])).rows[0]?.email ?? u.email ?? '';
+        try {
+          return send(res, 200, await providerById(pick.provider)!.createCheckout({ cfg, pool, fetchImpl }, { id: uid, email }, plan.id));
+        } catch (err) {
+          console.error(`${pick.provider} checkout failed:`, err instanceof Error ? err.message : err);
+          throw new HttpError(502, "I couldn't open the payment page right now. Try again in a minute, or email hello@snidget.online.");
+        }
       }
       case 'POST /api/billing/portal': {
-        const sub = (await pool.query('select * from public.subscriptions where user_id = $1', [uid])).rows[0];
+        const sub = (await pool.query('select * from public.subscriptions where user_id = $1', [uid])).rows[0] as SubRow | undefined;
         if (preview) {
           if (sub?.provider !== 'paddle') throw new HttpError(400, 'You have no paid plan yet.');
           return send(res, 200, { url: '/preview/portal' });
         }
-        if (!sub?.provider_customer_id) throw new HttpError(400, 'You have no paid plan yet.');
+        const prov = providerById(sub?.provider);
+        if (!prov || (!sub?.provider_customer_id && !sub?.provider_subscription_id)) throw new HttpError(400, 'You have no paid plan yet.');
         try {
-          return send(res, 200, { url: await portalUrl(cfg, sub.provider_customer_id, sub.provider_subscription_id, fetchImpl) });
+          const m = await prov.manage({ cfg, pool, fetchImpl }, sub!);
+          if (m.kind === 'cancel') return send(res, 200, { cancel: true });
+          return send(res, 200, { url: m.url });
         } catch (err) {
           console.error('billing portal failed:', err instanceof Error ? err.message : err);
           throw new HttpError(502, "I couldn't open the billing page right now. Try again in a minute, or email hello@snidget.online.");
         }
+      }
+      case 'POST /api/billing/cancel': {
+        // For providers without a billing page (PayPal). Stops future charges now; access stays until the paid period ends.
+        await json();
+        const sub = (await pool.query('select * from public.subscriptions where user_id = $1', [uid])).rows[0] as SubRow | undefined;
+        const prov = providerById(sub?.provider);
+        if (!prov?.cancel || !sub?.provider_subscription_id || !entitledNow(sub)) throw new HttpError(400, 'There is no plan to cancel here.');
+        if (sub.cancel_at_period_end || sub.status === 'canceled') return send(res, 200, { ok: true, already: true });
+        try {
+          await prov.cancel({ cfg, pool, fetchImpl }, sub.provider_subscription_id, 'Cancelled by the customer in Snidget');
+        } catch (err) {
+          console.error('billing cancel failed:', err instanceof Error ? err.message : err);
+          throw new HttpError(502, "I couldn't cancel right now. Try again in a minute, or email hello@snidget.online and I'll do it for you.");
+        }
+        // Shown at once; the provider's "cancelled" webhook then records the final state.
+        await pool.query('update public.subscriptions set cancel_at_period_end = true where user_id = $1', [uid]);
+        await track(pool, 'plan_canceled', uid, { plan: String(sub.plan_id), provider: String(sub.provider) });
+        return send(res, 200, { ok: true });
       }
 
       case 'GET /api/account/export':
@@ -851,8 +903,8 @@ export async function deleteAccount(d: Pick<AppDeps, 'pool' | 'cfg' | 'storage' 
   // Login emails were logged by address (before the account existed): remove those too.
   const email = (await d.pool.query('select email from auth.users where id = $1', [uid])).rows[0]?.email;
   if (email) await d.pool.query('delete from public.email_log where lower(to_email) = lower($1)', [email]);
-  // Payment events have no foreign key (they can arrive before the user is known). Paddle, the merchant of record,
-  // keeps the billing records, so our copies go too.
+  // Payment events have no foreign key (they can arrive before the user is known). The payment provider keeps the
+  // billing records (PayPal, Dodo or Paddle), so our copies go too.
   await d.pool.query('delete from public.webhook_events where user_id = $1', [uid]);
   await anonymiseUser(d.pool, uid); // analytics: the counts stay, the link to this person goes
   await d.authAdmin.deleteUser(uid);

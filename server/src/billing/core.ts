@@ -124,7 +124,12 @@ async function applyEvent(pool: Pool, cfg: Config, ev: NormalizedEvent): Promise
       if (!periodEnd || periodEnd < grace) periodEnd = grace;
     }
     if (s.status === 'canceled') {
-      if (!periodEnd && s.keepPaidPeriod && same && cur!.current_period_end) periodEnd = new Date(cur!.current_period_end);
+      if (s.keepPaidPeriod) {
+        // Keep only the paid period we already stored for this subscription, never more. After a refund or
+        // chargeback that period is gone (null), so the later "cancelled" event cannot give access back.
+        const known = same && cur!.current_period_end ? new Date(cur!.current_period_end) : null;
+        periodEnd = known ? (periodEnd && periodEnd < known ? periodEnd : known) : null;
+      }
       if (periodEnd && periodEnd < occurred) periodEnd = null;
     }
     const cancelAtEnd = s.cancelAtPeriodEnd || (s.status === 'canceled' && !!periodEnd && periodEnd > new Date());
