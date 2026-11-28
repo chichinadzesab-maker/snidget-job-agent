@@ -124,13 +124,17 @@ const Hosted = {
   },
   /** Access is granted by the payment webhook, so poll until the plan changes. */
   async waitForPlan() {
-    const before = this.me?.plan?.id;
+    // Plan + subscription state: re-buying the same plan after cancelling changes only the subscription part.
+    const key = (m) => `${m?.plan?.id}|${m?.subscription?.status}|${m?.subscription?.cancelAtPeriodEnd}`;
+    const before = key(this.me);
     toast('Confirming your payment…', 8000);
     for (let i = 0; i < 40; i++) {
       await new Promise((r) => setTimeout(r, 3000));
       const m = await this.reloadMe();
-      if (m?.plan?.id && m.plan.id !== before) { toast(`You're on ${m.plan.name} now. Thank you!`, 6000); this.renderAccount(); refresh().catch(() => {}); return; }
+      if (m?.plan?.id && (m.plan.priceCents || 0) > 0 && key(m) !== before) { toast(`You're on ${m.plan.name} now. Thank you!`, 6000); this.renderAccount(); refresh().catch(() => {}); return; }
     }
+    // The payment provider's confirmation can be slow: say so instead of going quiet.
+    toast("Still waiting for the payment confirmation. If you paid, your plan appears here within a few minutes (reload the page). Nothing is charged twice.", 10000);
   },
 
   async renderAccount() {

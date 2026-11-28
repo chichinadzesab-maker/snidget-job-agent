@@ -217,7 +217,7 @@ test('refunds and reversals: full refund removes access and cancels at PayPal; p
   const b = await newUser(pg, 'pppartial@example.com');
   await post(subEvent('BILLING.SUBSCRIPTION.ACTIVATED', b, { id: 'I-PART' }, new Date(t - 60_000)));
   mock.paypalSubs.set('I-PART', { id: 'I-PART', plan_id: 'P-BASIC', status: 'ACTIVE', custom_id: b, billing_info: { next_billing_time: new Date(t + 30 * day).toISOString() } });
-  await post(saleEvent('PAYMENT.SALE.COMPLETED', { id: 'SALE-PART', amount: { total: '11.99' }, billing_agreement_id: 'I-PART' }, new Date(t - 50_000)));
+  await post(saleEvent('PAYMENT.SALE.COMPLETED', { id: 'SALE-PART', amount: { total: '11.99', currency: 'USD' }, billing_agreement_id: 'I-PART' }, new Date(t - 50_000)));
   assert.equal((await post(saleEvent('PAYMENT.SALE.REFUNDED', { id: 'REFUND-2', sale_id: 'SALE-PART', amount: { total: '2.00' } }, new Date(t - 40_000)))).json.outcome, 'refund_partial');
   assert.equal(await plan(b), 'basic');
 
@@ -281,7 +281,8 @@ test('an old PayPal subscription ending never removes a newer Dodo plan', async 
   const uid = await newUser(pg, 'switcher@example.com');
   const t = Date.now();
   await post(subEvent('BILLING.SUBSCRIPTION.ACTIVATED', uid, { id: 'I-OLD' }, new Date(t - 90_000)));
-  // the customer moved to Dodo (card)
+  // the customer cancelled PayPal in Account (paid month kept) and moved to Dodo (card)
+  await pg.pool.query('update public.subscriptions set cancel_at_period_end = true where user_id = $1', [uid]);
   const dodo = JSON.stringify({ business_id: 'bus_1', type: 'subscription.active', timestamp: new Date(t - 60_000).toISOString(),
     data: { payload_type: 'Subscription', subscription_id: 'sub_NEW', product_id: 'pdt_pro', status: 'active', next_billing_date: new Date(t + 30 * day).toISOString(),
       customer: { customer_id: 'cus_1', email: 'switcher@example.com' }, metadata: { user_id: uid } } });
@@ -292,4 +293,87 @@ test('an old PayPal subscription ending never removes a newer Dodo plan', async 
   assert.equal((await post(subEvent('BILLING.SUBSCRIPTION.EXPIRED', uid, { id: 'I-OLD', status: 'EXPIRED' }, new Date(t - 30_000)))).json.outcome, 'ignored_other_sub');
   assert.equal(await plan(uid), 'pro');
   assert.equal((await sub(uid)).provider, 'dodo');
+});
+
+test('QA: a subscription created with an overridden price (plan_overridden) never grants a plan', async () => {
+  const uid = await newUser(pg, 'ppoverride@example.com');
+  const r = await post(subEvent('BILLING.SUBSCRIPTION.ACTIVATED', uid, { id: 'I-OVR', plan_id: 'P-PRO', plan_overridden: true }, new Date()));
+  assert.match(r.json.outcome, /^unknown_price P-PRO$/);
+  assert.equal(await plan(uid), 'free');
+});
+
+test('QA: failed renewal gives only the grace period, retries never extend it, the paid retry restores it', async () => {
+  const uid = await newUser(pg, 'ppgrace@example.com');
+  const t = Date.now();
+  const S = { id: 'I-GRACE' };
+  await post(subEvent('BILLING.SUBSCRIPTION.ACTIVATED', uid, S, new Date(t - 60_000)));
+  // PayPal already points next_billing_time at the next cycle: must not become a free month
+  const farNext = new Date(t + 30 * day).toISOString();
+  assert.equal((await post(subEvent('BILLING.SUBSCRIPTION.PAYMENT.FAILED', uid, { ...S, billing_info: { next_billing_time: farNext, failed_payments_count: 1 } }, new Date(t - 50_000)))).json.outcome, 'applied');
+  let s = await sub(uid);
+  assert.equal(s.status, 'past_due');
+  const graceEnd = new Date(s.current_period_end).getTime();
+  assert.ok(graceEnd < t + 8 * day && graceEnd > t + 6 * day, 'grace only');
+  // an UPDATED event while PayPal retries (status still ACTIVE, failed_payments_count 1): stays past due, same grace
+  assert.equal((await post(subEvent('BILLING.SUBSCRIPTION.UPDATED', uid, { ...S, billing_info: { next_billing_time: farNext, failed_payments_count: 1 } }, new Date(t - 10_000)))).json.outcome, 'applied');
+  s = await sub(uid);
+  assert.equal(s.status, 'past_due');
+  assert.equal(new Date(s.current_period_end).getTime(), graceEnd, 'grace not pushed out');
+  // the retry is paid
+  mock.paypalSubs.set('I-GRACE', { id: 'I-GRACE', plan_id: 'P-BASIC', status: 'ACTIVE', custom_id: uid, billing_info: { next_billing_time: farNext, failed_payments_count: 0 } });
+  assert.equal((await post(saleEvent('PAYMENT.SALE.COMPLETED', { id: 'SALE-GRACE', amount: { total: '11.99', currency: 'USD' }, billing_agreement_id: 'I-GRACE' }, new Date(t - 5_000)))).json.outcome, 'applied');
+  s = await sub(uid);
+  assert.equal(s.status, 'active');
+  assert.equal(new Date(s.current_period_end).toISOString(), farNext);
+});
+
+test('QA: a sale that does not match the plan price or currency grants nothing', async () => {
+  const uid = await newUser(pg, 'ppamount@example.com');
+  const t = Date.now();
+  mock.paypalSubs.set('I-AMT', { id: 'I-AMT', plan_id: 'P-PRO', status: 'ACTIVE', custom_id: uid, billing_info: { next_billing_time: new Date(t + 30 * day).toISOString() } });
+  const cheap = await post(saleEvent('PAYMENT.SALE.COMPLETED', { id: 'SALE-CHEAP', amount: { total: '0.01', currency: 'USD' }, billing_agreement_id: 'I-AMT' }, new Date(t - 30_000)));
+  assert.match(cheap.json.outcome, /^ignored_amount_mismatch 0\.01 USD for pro$/);
+  const eur = await post(saleEvent('PAYMENT.SALE.COMPLETED', { id: 'SALE-EUR', amount: { total: '23.99', currency: 'EUR' }, billing_agreement_id: 'I-AMT' }, new Date(t - 20_000)));
+  assert.match(eur.json.outcome, /^ignored_amount_mismatch/);
+  assert.equal(await plan(uid), 'free');
+  // the right money (or more: outstanding balance + new cycle) is fine
+  assert.equal((await post(saleEvent('PAYMENT.SALE.COMPLETED', { id: 'SALE-OK', amount: { total: '47.98', currency: 'USD' }, billing_agreement_id: 'I-AMT' }, new Date(t - 10_000)))).json.outcome, 'applied');
+  assert.equal(await plan(uid), 'pro');
+});
+
+test('QA: a partial refund that names the subscription directly is still partial', async () => {
+  const uid = await newUser(pg, 'pppartial2@example.com');
+  const t = Date.now();
+  mock.paypalSubs.set('I-PART2', { id: 'I-PART2', plan_id: 'P-BASIC', status: 'ACTIVE', custom_id: uid, billing_info: { next_billing_time: new Date(t + 30 * day).toISOString() } });
+  await post(saleEvent('PAYMENT.SALE.COMPLETED', { id: 'SALE-PART2', amount: { total: '11.99', currency: 'USD' }, billing_agreement_id: 'I-PART2' }, new Date(t - 50_000)));
+  assert.equal(await plan(uid), 'basic');
+  const r = await post(saleEvent('PAYMENT.SALE.REFUNDED', { id: 'REFUND-P2', sale_id: 'SALE-PART2', billing_agreement_id: 'I-PART2', amount: { total: '3.00', currency: 'USD' } }, new Date(t - 40_000)));
+  assert.equal(r.json.outcome, 'refund_partial');
+  assert.equal(await plan(uid), 'basic');
+});
+
+test('QA: a second subscription approved while one is active is cancelled at PayPal, the first one is kept', async () => {
+  const uid = await newUser(pg, 'ppdouble@example.com');
+  const t = Date.now();
+  await post(subEvent('BILLING.SUBSCRIPTION.ACTIVATED', uid, { id: 'I-DUP1' }, new Date(t - 60_000)));
+  const r = await post(subEvent('BILLING.SUBSCRIPTION.ACTIVATED', uid, { id: 'I-DUP2', plan_id: 'P-PRO' }, new Date(t - 50_000)));
+  assert.equal(r.json.outcome, 'duplicate_sub_cancelled');
+  const call = mock.calls.find((c) => c.url.endsWith('/v1/billing/subscriptions/I-DUP2/cancel'))!;
+  assert.ok(call, 'the duplicate is stopped so it never charges again');
+  assert.match(JSON.parse(call.body).reason, /Duplicate subscription/);
+  assert.equal((await sub(uid)).provider_subscription_id, 'I-DUP1');
+  assert.equal(await plan(uid), 'basic');
+  // PayPal's CANCELLED for the duplicate changes nothing
+  assert.equal((await post(subEvent('BILLING.SUBSCRIPTION.CANCELLED', uid, { id: 'I-DUP2', plan_id: 'P-PRO', status: 'CANCELLED' }, new Date(t - 40_000)))).json.outcome, 'ignored_other_sub');
+  assert.equal(await plan(uid), 'basic');
+});
+
+test('QA: RE-ACTIVATED after a suspension gives access back', async () => {
+  const uid = await newUser(pg, 'ppreact@example.com');
+  const t = Date.now();
+  await post(subEvent('BILLING.SUBSCRIPTION.ACTIVATED', uid, { id: 'I-REACT' }, new Date(t - 60_000)));
+  await post(subEvent('BILLING.SUBSCRIPTION.SUSPENDED', uid, { id: 'I-REACT', status: 'SUSPENDED' }, new Date(t - 50_000)));
+  assert.equal(await plan(uid), 'free');
+  assert.equal((await post(subEvent('BILLING.SUBSCRIPTION.RE-ACTIVATED', uid, { id: 'I-REACT' }, new Date(t - 40_000)))).json.outcome, 'applied');
+  assert.equal(await plan(uid), 'basic');
 });

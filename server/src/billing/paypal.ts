@@ -72,11 +72,19 @@ export function paypalSubState(cfg: Config, r: any, eventType: string): SubState
   const next = r?.billing_info?.next_billing_time ? new Date(r.billing_info.next_billing_time) : null;
   const base = {
     id: String(r.id), customerId: r?.subscriber?.payer_id ?? null, providerStatus: st || null,
-    priceId: r?.plan_id ?? null, planId: (r?.plan_id && cfg.paypal.plans[r.plan_id]) || null, cancelAtPeriodEnd: false,
+    // plan_overridden: the subscription was created with its own price/cycles instead of our plan's (possible with
+    // a client-side PayPal button that knows our public client id). Never grant a plan for it (core: unknown_price).
+    priceId: r?.plan_id ?? null, planId: (r?.plan_id && r?.plan_overridden !== true && cfg.paypal.plans[r.plan_id]) || null, cancelAtPeriodEnd: false,
   };
-  if (eventType === 'BILLING.SUBSCRIPTION.PAYMENT.FAILED') return { ...base, status: 'past_due', periodEnd: next };
+  // Failed renewal: the paid period is over, so access runs on the grace period only (core), never until
+  // next_billing_time (after a failure PayPal may already point that at the NEXT cycle = a free month).
+  if (eventType === 'BILLING.SUBSCRIPTION.PAYMENT.FAILED') return { ...base, status: 'past_due', periodEnd: null };
   switch (st) {
-    case 'ACTIVE': return { ...base, status: 'active', periodEnd: next };
+    case 'ACTIVE':
+      // PayPal keeps the status ACTIVE while it retries a failed payment; failed_payments_count is reset to 0 by
+      // the next successful payment. A sale that just completed is itself proof of payment.
+      if (Number(r?.billing_info?.failed_payments_count ?? 0) > 0 && eventType !== 'PAYMENT.SALE.COMPLETED') return { ...base, status: 'past_due', periodEnd: null };
+      return { ...base, status: 'active', periodEnd: next };
     // Suspended after too many failed payments (or by us): no access until it is active again.
     case 'SUSPENDED': return { ...base, status: 'paused', periodEnd: null };
     // Cancel in PayPal is immediate, but the month already paid is kept (core keeps the known period end).
@@ -93,13 +101,15 @@ function header(req: { headers: Record<string, string | string[] | undefined> },
 
 /** Sale -> subscription id: from the event, from the stored PAYMENT.SALE.COMPLETED, or from the API. */
 async function subscriptionForSale(ctx: ProviderCtx, resource: any): Promise<{ subscriptionId: string | null; saleTotal: number | null }> {
+  // The sale total is always looked up (also when the refund names the subscription itself), or a partial refund
+  // would be treated as a full one and remove access.
   const saleId: string | null = resource?.sale_id ?? null;
-  if (resource?.billing_agreement_id) return { subscriptionId: resource.billing_agreement_id, saleTotal: null };
-  if (!saleId) return { subscriptionId: null, saleTotal: null };
+  const direct: string | null = resource?.billing_agreement_id ?? null;
+  if (!saleId) return { subscriptionId: direct, saleTotal: null };
   const stored = await findStoredPayload(ctx.pool, 'paypal', 'PAYMENT.SALE.COMPLETED', ['resource', 'id'], saleId);
-  if (stored?.resource?.billing_agreement_id) return { subscriptionId: stored.resource.billing_agreement_id, saleTotal: Number(stored.resource?.amount?.total ?? NaN) || null };
+  if (stored?.resource) return { subscriptionId: direct ?? stored.resource.billing_agreement_id ?? null, saleTotal: Number(stored.resource?.amount?.total ?? NaN) || null };
   const sale = await paypalCall(ctx, 'GET', `/v1/payments/sale/${encodeURIComponent(saleId)}`).catch(() => null);
-  return { subscriptionId: sale?.billing_agreement_id ?? null, saleTotal: Number(sale?.amount?.total ?? NaN) || null };
+  return { subscriptionId: direct ?? sale?.billing_agreement_id ?? null, saleTotal: Number(sale?.amount?.total ?? NaN) || null };
 }
 
 export async function parsePaypalEvent(ctx: ProviderCtx, ev: any): Promise<NormalizedEvent> {
@@ -118,6 +128,16 @@ export async function parsePaypalEvent(ctx: ProviderCtx, ev: any): Promise<Norma
     if (!subId) return { ...base, kind: 'ignore', reason: 'not_a_subscription_sale' };
     const s = await paypalCall(ctx, 'GET', `/v1/billing/subscriptions/${encodeURIComponent(subId)}`);
     const sub = paypalSubState(ctx.cfg, s, type);
+    // The money must match the plan: USD and at least the plan price (more is fine: an outstanding balance is
+    // billed together with the next cycle). Anything else grants nothing and is left for the owner to look at.
+    if (sub?.planId) {
+      const price = (await ctx.pool.query('select price_cents from public.plans where id = $1', [sub.planId])).rows[0]?.price_cents;
+      const cents = Math.round(Number(r?.amount?.total ?? NaN) * 100);
+      const currency = String(r?.amount?.currency ?? r?.amount?.currency_code ?? '');
+      if (price == null || !Number.isFinite(cents) || currency.toUpperCase() !== 'USD' || cents < Number(price)) {
+        return { ...base, kind: 'ignore', reason: `amount_mismatch ${r?.amount?.total ?? '?'} ${currency || '?'} for ${sub.planId}` };
+      }
+    }
     if (!sub) return { ...base, kind: 'link', subscriptionId: subId, customerId: null, userIdHint: s?.custom_id ?? r.custom ?? null };
     return { ...base, kind: 'subscription', sub, userIdHint: s?.custom_id ?? null, email: s?.subscriber?.email_address ?? null };
   }

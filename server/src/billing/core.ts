@@ -32,14 +32,14 @@ export async function processEvent(ctx: ProviderCtx, provider: BillingProvider |
     // received before but processing failed: try again below
   }
   try {
-    let { outcome, userId, cancelSub } = await applyEvent(pool, ctx.cfg, ev);
+    let { outcome, userId, cancelSub, cancelReason } = await applyEvent(pool, ctx.cfg, ev, !!provider?.cancel);
     if (outcome === 'applied' && userId && ev.kind === 'subscription') {
       const a = ev.analytics ?? { type: ev.sub.status === 'canceled' ? 'subscription.canceled' : 'subscription.updated', data: { status: ev.sub.status, scheduled_change: ev.sub.cancelAtPeriodEnd ? { action: 'cancel' } : null } };
       await trackBilling(pool, a.type, a.data, userId, ev.sub.planId ?? undefined);
     }
-    // Money went back (refund / chargeback): make sure the provider does not charge again.
+    // Money went back (refund / chargeback), or a second subscription was bought by mistake: the provider must not charge again.
     if (cancelSub && provider?.cancel) {
-      try { await provider.cancel(ctx, cancelSub, outcome === 'chargeback' ? 'Payment disputed' : 'Payment refunded'); }
+      try { await provider.cancel(ctx, cancelSub, cancelReason ?? (outcome === 'chargeback' ? 'Payment disputed' : 'Payment refunded')); }
       catch (e) { outcome += ` (provider cancel failed: ${(e as Error).message.slice(0, 120)})`; }
     }
     await pool.query('update public.webhook_events set processed_at = now(), outcome = $2, user_id = $3 where event_id = $1', [id, outcome, userId]);
@@ -78,9 +78,9 @@ export function entitledNow(s: Pick<SubRow, 'plan_id' | 'status' | 'current_peri
 }
 const entitling = (st: SubState['status']) => st === 'active' || st === 'trialing' || st === 'past_due';
 
-type Applied = { outcome: string; userId: string | null; cancelSub?: string | null };
+type Applied = { outcome: string; userId: string | null; cancelSub?: string | null; cancelReason?: string };
 
-async function applyEvent(pool: Pool, cfg: Config, ev: NormalizedEvent): Promise<Applied> {
+async function applyEvent(pool: Pool, cfg: Config, ev: NormalizedEvent, canCancel = false): Promise<Applied> {
   if (ev.kind === 'ignore') return { outcome: `ignored_${ev.reason}`, userId: null };
   const occurred = ev.occurredAt;
   const subId = ev.kind === 'subscription' ? ev.sub.id : ev.subscriptionId;
@@ -116,11 +116,21 @@ async function applyEvent(pool: Pool, cfg: Config, ev: NormalizedEvent): Promise
     // An old subscription ending (or failing) must not take away access that a newer subscription gives.
     if (other && entitledNow(cur) && !entitling(s.status)) return { outcome: 'ignored_other_sub', userId: uid };
     if (!s.planId) return { outcome: `unknown_price ${s.priceId ?? ''}`.trim(), userId: uid };
+    // A SECOND subscription went active while the current one still renews (e.g. two checkout tabs, both approved).
+    // Checkout refuses this, but the provider can still deliver it. Keep the current plan and stop the duplicate at the
+    // provider so the customer is not charged twice a month (the owner refunds its first payment: look for
+    // webhook_events.outcome 'duplicate_sub_cancelled'). Applying it instead would orphan the old subscription, which
+    // would keep charging and flip this row back on each of its renewals.
+    if (other && canCancel && entitling(s.status) && (cur!.status === 'active' || cur!.status === 'trialing') && !cur!.cancel_at_period_end && entitledNow(cur)) {
+      return { outcome: 'duplicate_sub_cancelled', userId: uid, cancelSub: s.id, cancelReason: 'Duplicate subscription: the customer already has an active plan' };
+    }
 
     let periodEnd = s.periodEnd;
     if (s.status === 'past_due') {
       // Grace period while the provider retries the payment: keep access for N days after the failure.
-      const grace = new Date(occurred.getTime() + cfg.paddle.pastDueGraceDays * 86_400_000);
+      let grace = new Date(occurred.getTime() + cfg.paddle.pastDueGraceDays * 86_400_000);
+      // Already past due: later events (retries, updates) never push the grace further out.
+      if (same && cur!.status === 'past_due' && cur!.current_period_end && new Date(cur!.current_period_end) < grace) grace = new Date(cur!.current_period_end);
       if (!periodEnd || periodEnd < grace) periodEnd = grace;
     }
     if (s.status === 'canceled') {

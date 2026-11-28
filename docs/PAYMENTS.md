@@ -25,6 +25,13 @@ Snidget can sell through three providers. Code: `server/src/billing/` (one small
 - Cancel: PayPal customers cancel in Account ("Cancel plan", calls PayPal) or in their PayPal account. Dodo and Paddle
   customers use the provider's billing page ("Cancel, pause or manage billing"). The paid month is always kept.
 - One paid subscription at a time: checkout answers "cancel your current plan first" so nobody is charged twice.
+  If a second subscription still goes active (two checkout tabs both approved), the webhook keeps the current plan and
+  cancels the new one at the provider (PayPal / Dodo). Its first payment must be refunded by you: look for
+  `webhook_events.outcome = 'duplicate_sub_cancelled'`.
+- PayPal money checks: a subscription created with its own price (`plan_overridden`) never grants a plan, and a
+  `PAYMENT.SALE.COMPLETED` that is not USD or is below the plan price is ignored (`ignored_amount_mismatch …`).
+- PayPal failed renewal: access runs on the grace period only (from the first failure, not extended by later
+  events), never until PayPal's next billing date.
   Plan switching inside the provider (PayPal revise, Dodo change plan) is not built yet.
 - No database migration and no CSP change are needed (all checkouts are plain redirects).
 - Webhook URLs: `https://snidget.online/webhooks/paypal`, `/webhooks/dodo`, `/webhooks/paddle`. No login, never
@@ -75,6 +82,13 @@ Snidget can sell through three providers. Code: `server/src/billing/` (one small
   list Georgia, and direct card subscriptions via the API are "available only for non-3DS cards and for merchants in
   US and AU" (Subscriptions API spec). Expect most buyers to need a PayPal account. Cards come with Dodo.
 - PayPal holds or limits new accounts' money sometimes (NOT VERIFIED for your case). Keep the refund policy visible.
+- Webhook events: the setup script now also subscribes `BILLING.SUBSCRIPTION.RE-ACTIVATED`. The live and sandbox
+  webhooks made before 2026-11-28 QA do not have it yet: add it in developer.paypal.com > your app > Webhooks > Edit
+  (tick "Billing subscription re-activated"). Without it a re-activated subscription still recovers on its next
+  `PAYMENT.SALE.COMPLETED`.
+- The sandbox webhook also points at `https://snidget.online/webhooks/paypal`. While production runs live keys,
+  sandbox events are rejected there (401, signature checked against the live webhook id) and PayPal sandbox keeps
+  retrying them: harmless, but noise in the logs. Point the sandbox webhook at a test server or delete it.
 - Facts and endpoints used are listed at the top of `server/src/billing/paypal.ts` (checked 2026-11-28 on
   developer.paypal.com: Subscriptions v1 spec, Webhooks verify-webhook-signature, event names, Catalog Products).
 
