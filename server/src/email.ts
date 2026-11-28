@@ -42,7 +42,7 @@ export function outboxMailer(): Mailer {
 }
 
 /** Sends and logs. Never throws for provider errors: returns ok=false and logs the error (callers decide). */
-export async function sendEmail(q: Q, mailer: Mailer, kind: 'login' | 'digest', uid: string | null, m: EmailMessage): Promise<{ ok: boolean; id?: string; error?: string }> {
+export async function sendEmail(q: Q, mailer: Mailer, kind: 'login' | 'digest' | 'billing' | 'alert', uid: string | null, m: EmailMessage): Promise<{ ok: boolean; id?: string; error?: string }> {
   let id: string | undefined, error: string | undefined;
   try { id = (await mailer.send(m)).id; } catch (e) { error = (e as Error).message.slice(0, 500); }
   const keepBody = mailer.name === 'outbox';
@@ -61,10 +61,10 @@ export const checkUnsubscribe = (secret: string, uid: string, token: string) =>
 export const unsubscribeUrl = (appUrl: string, secret: string, uid: string) =>
   `${appUrl}/unsubscribe?u=${encodeURIComponent(uid)}&t=${unsubscribeToken(secret, uid)}`;
 
-const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+export const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const safeUrl = (u: string | null | undefined) => (/^https?:\/\//i.test((u ?? '').trim()) ? (u ?? '').trim() : '#');
 
-function layout(brand: string, inner: string, footer: string) {
+export function layout(brand: string, inner: string, footer: string) {
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
 <body style="margin:0;background:#f4f5fb;font-family:system-ui,-apple-system,Segoe UI,Arial,sans-serif;color:#1d1d2b">
 <div style="max-width:560px;margin:0 auto;padding:24px 16px">
@@ -77,7 +77,7 @@ function layout(brand: string, inner: string, footer: string) {
 export interface EmailBrand { brand: string; postalAddress: string; appUrl: string }
 /** Footer: brand, plus the postal address once one is set (MAIL_POSTAL_ADDRESS). Our emails are service emails
  *  (sign-in links, the user's own job matches, no ads), so the address is added when available, never a placeholder. */
-const footerLine = (b: EmailBrand) => (b.postalAddress.trim() ? `${b.brand} · ${b.postalAddress.trim()}` : b.brand);
+export const footerLine = (b: EmailBrand) => (b.postalAddress.trim() ? `${b.brand} · ${b.postalAddress.trim()}` : b.brand);
 
 export function loginEmail(b: EmailBrand, to: string, link: string): EmailMessage {
   const html = layout(b.brand, `<h2 style="margin:0 0 10px;font-size:20px">Your sign-in link</h2>

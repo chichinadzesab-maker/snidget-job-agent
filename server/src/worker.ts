@@ -19,6 +19,7 @@ import { maybeMaintenance, dailyMaintenance, purgeAgeDays } from './maintenance.
 import { maybeBackup } from './backup.ts';
 import { loadTaste } from './feedback.ts';
 import { track } from './analytics.ts';
+import { maybeBillingJobs } from './billing/jobs.ts';
 
 // The worker: shared fetch -> schedule -> claim runs -> per-user prefilter -> pooled AI -> apply -> daily summary.
 // Every step is safe to repeat (upserts keyed by (user_id, job_id), status checks before each change).
@@ -321,6 +322,8 @@ export async function workerCycle(d: WorkerDeps, opts: { fetch?: boolean; forceF
   // Daily clean-up (when no fetch ran it today) and the weekly backup; both cheap no-ops when not due.
   try { await maybeMaintenance(d.pool, d.cfg, log); } catch (e) { log(`maintenance error: ${(e as Error).message}`); }
   try { await maybeBackup(d.pool, d.cfg, d.backupStorage, log); } catch (e) { log(`backup error: ${(e as Error).message}`); }
+  // Billing: first-renewal reminders (and the PayPal reconcile where the PayPal keys are set); once a day, never throws.
+  if (d.cfg.mode === 'production') await maybeBillingJobs({ cfg: d.cfg, pool: d.pool, fetchImpl: fetch, mailer: d.mailer, log });
   return out;
 }
 

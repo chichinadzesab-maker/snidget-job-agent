@@ -9,12 +9,15 @@ import type { Config } from './config.ts';
 import { hmacHex, safeEqual } from './crypto.ts';
 import { REPO_ROOT, tx, type Pool } from './db.ts';
 import { disconnectGmail, finishGmailAuth, startGmailAuth } from './gmail-web.ts';
-import { signHs256, verifyJwt, type JwtOptions } from './jwt.ts';
+import { JwtError, signHs256, verifyJwt, type JwtOptions } from './jwt.ts';
 import { planOut, profileFromRow, profileToRow, settingsFromRow, settingsToRow, type PlanRow } from './mappers.ts';
 import { loginPage, previewCheckoutPage, previewPortalPage } from './pages.ts';
 import { fakeId, priceForPlan, signPaddle } from './paddle.ts';
 import { enabledProviders, methodsForPlan, providerById, type SubRow } from './billing/index.ts';
 import { entitledNow, processEvent } from './billing/core.ts';
+import { checkoutFailureMessage, confirmReturn, recordConsent, requireConsent } from './billing/checkout.ts';
+import { createWebhookGuard, MAX_WEBHOOK_BYTES, type WebhookGuard } from './billing/guard.ts';
+import { startBillingJobs } from './billing/jobs.ts';
 import { addUsage, planFor, rateLimit, runLimitMessage, reportRows, runsToday, totals, usageToday } from './repo.ts';
 import type { AuthAdmin, Storage } from './storage.ts';
 import { checkUnsubscribe, loginEmail, sendEmail, type Mailer } from './email.ts';
@@ -39,6 +42,10 @@ export interface AppDeps {
   fetchImpl?: typeof fetch;
   mailer?: Mailer; // login links (production) + preview outbox
   log?: (s: string) => void;
+  /** Payment webhook limits (tests pass looser ones). */
+  webhookGuard?: WebhookGuard;
+  /** Load the landing-page counters right after start (production server only; tests leave it off). */
+  warmPublic?: boolean;
 }
 
 interface User { id: string; email: string; csrf: string; via: 'cookie' | 'bearer' }
@@ -123,12 +130,18 @@ export function memoryLimiter(max: number, windowMs: number) {
   };
 }
 
+/** State-changing auth endpoints accept JSON only (see POST /api/auth/session). */
+function requireJsonType(req: http.IncomingMessage) {
+  if (!/^application\/json\b/i.test(String(req.headers['content-type'] ?? ''))) throw new HttpError(415, 'Send JSON (Content-Type: application/json).');
+}
+
 /** Drops the query string (sign-in tokens, unsubscribe tokens, OAuth codes) before a URL is written to the logs. */
 export const logUrl = (u: string | undefined) => String(u ?? '').split('?')[0];
 
 export function createApp(d: AppDeps): http.RequestListener {
   const { pool, cfg } = d;
   const publicApi = createPublic(pool); // landing-page "try it" + live counters (no login)
+  if (d.warmPublic) setTimeout(() => void publicApi.warm(), 1000).unref(); // the first visitor must not wait ~10 s for the counters
   const fetchImpl = d.fetchImpl ?? fetch;
   const preview = cfg.mode === 'preview';
   const secure = cfg.appUrl.startsWith('https://');
@@ -137,7 +150,13 @@ export function createApp(d: AppDeps): http.RequestListener {
   const brand = { brand: cfg.email.brand, postalAddress: cfg.email.postalAddress, appUrl: cfg.appUrl };
   // Sign-in emails per client IP (the per-address limit alone lets one client mail thousands of different addresses).
   const magicIpLimit = memoryLimiter(20, 60 * 60_000);
+  // CV uploads are parsed (CPU) BEFORE the daily upload limit counts them, so a broken or password-protected PDF never
+  // used a try up. This caps the raw uploads per user so nobody can keep the PDF reader busy with junk files.
+  const cvUploadLimit = memoryLimiter(20, 60 * 60_000);
   const analyticsRoute = createAnalyticsRoutes();
+  // Billing: provider context (emails + owner alerts go through the mailer) and the webhook flood guard.
+  const bctx = () => ({ cfg, pool, fetchImpl, mailer: d.mailer, log: d.log });
+  const webhookGuard = d.webhookGuard ?? createWebhookGuard();
   const jwtOpts: JwtOptions = { mode: cfg.jwt.mode, secret: cfg.jwt.secret, jwksUrl: cfg.jwt.jwksUrl, issuer: cfg.jwt.issuer || undefined, audience: cfg.jwt.audience, jwks: d.jwks, fetchImpl };
 
   // ---------------------------------------------------------------- sessions (httpOnly cookie, HMAC-signed)
@@ -201,7 +220,9 @@ export function createApp(d: AppDeps): http.RequestListener {
       plan: planOut(plan),
       subscription: sub ? { planId: sub.plan_id, status: sub.status, currentPeriodEnd: sub.current_period_end, cancelAtPeriodEnd: sub.cancel_at_period_end, provider: sub.provider,
         // PayPal has no merchant billing page: Account shows its own Cancel button (POST /api/billing/cancel).
-        selfCancel: !preview && sub.provider === 'paypal' && sub.status === 'active' && !sub.cancel_at_period_end && !!sub.provider_subscription_id } : null,
+        selfCancel: !preview && sub.provider === 'paypal' && (sub.status === 'active' || sub.status === 'past_due') && !sub.cancel_at_period_end && !!sub.provider_subscription_id,
+        // Open payment dispute: paid features are paused until it ends (billing/core.ts).
+        disputed: !!sub.disputed_at } : null,
       usage: { day: new Date().toISOString().slice(0, 10), candidates: usage.candidates, aiJobs: usage.ai_jobs, drafts: usage.drafts, sends: usage.sends, runs: await runsToday(pool, u.id) },
       features: { digest: !!d.mailer, gmail: cfg.gmail.enabled && plan.allow_gmail, gmailSending: cfg.gmail.enabled && cfg.gmail.sendEnabled && plan.allow_gmail, billing: preview || enabledProviders(cfg).length > 0 },
     };
@@ -309,16 +330,39 @@ export function createApp(d: AppDeps): http.RequestListener {
     const ext = path.extname(file).toLowerCase();
     return ext === '.html' || ext === '.txt' || ext === '.xml' ? SITE_CACHE.page : ext === '.js' || ext === '.css' || ext === '.json' ? SITE_CACHE.code : SITE_CACHE.media;
   };
+  // Files are read once and kept in memory (the site + app are well under 1 MB); a changed file (other size or
+  // time) is read again. The ETag is a content hash, so a redeploy that did not change a file still answers 304
+  // (Render gives every file a new modification time on each deploy, which made Last-Modified alone miss).
+  const fileCache = new Map<string, { mtimeMs: number; size: number; body: Buffer; etag: string; modified: string }>();
+  function loadFile(file: string) {
+    let st: fs.Stats;
+    try { st = fs.statSync(file); } catch { return null; }
+    if (!st.isFile()) return null;
+    const hit = fileCache.get(file);
+    if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size) return hit;
+    const body = fs.readFileSync(file);
+    const mtime = new Date(st.mtimeMs); mtime.setMilliseconds(0);
+    const entry = { mtimeMs: st.mtimeMs, size: st.size, body, etag: `"${crypto.createHash('sha1').update(body).digest('base64url').slice(0, 20)}"`, modified: mtime.toUTCString() };
+    if (fileCache.size >= 500) fileCache.clear(); // only real files under site/ and src/ui/ get here; never grows without bound
+    fileCache.set(file, entry);
+    return entry;
+  }
+  // A link with ?v=... names one exact version of the file (the pages bump it on every change), so the browser may
+  // keep that copy for a year without asking again. RULE: change the ?v= value whenever the file changes.
+  const VERSIONED = 'public, max-age=31536000, immutable';
+  const isVersioned = (req?: http.IncomingMessage) => { try { return !!req && !!new URL(req.url ?? '/', 'http://x').searchParams.get('v'); } catch { return false; } };
   function serveFile(res: http.ServerResponse, file: string, cache: number | string = 300, req?: http.IncomingMessage) {
-    if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return send(res, 404, 'Not found', 'text/plain');
+    const f = loadFile(file);
+    if (!f) return send(res, 404, 'Not found', 'text/plain');
     const type = TYPES[path.extname(file).toLowerCase()] ?? 'application/octet-stream';
-    const mtime = fs.statSync(file).mtime;
-    mtime.setMilliseconds(0);
-    const cc = typeof cache === 'number' ? `public, max-age=${cache}` : cache;
+    const ext = path.extname(file).toLowerCase();
+    const cc = isVersioned(req) && ext !== '.html' ? VERSIONED : typeof cache === 'number' ? `public, max-age=${cache}` : cache;
+    const inm = req?.headers['if-none-match'];
     const since = req?.headers['if-modified-since'] ? Date.parse(String(req.headers['if-modified-since'])) : NaN;
-    if (!isNaN(since) && mtime.getTime() <= since) { res.writeHead(304, { 'Cache-Control': cc, 'Last-Modified': mtime.toUTCString() }); return res.end(); }
-    res.writeHead(200, { 'Content-Type': type.startsWith('text/') ? `${type}; charset=utf-8` : type, 'Cache-Control': cc, 'Last-Modified': mtime.toUTCString() });
-    res.end(req?.method === 'HEAD' ? undefined : fs.readFileSync(file));
+    const fresh = inm !== undefined ? String(inm).split(',').some((t) => t.trim().replace(/^W\//, '') === f.etag) : !isNaN(since) && Date.parse(f.modified) <= since;
+    if (fresh) { res.writeHead(304, { 'Cache-Control': cc, ETag: f.etag, 'Last-Modified': f.modified }); return res.end(); }
+    res.writeHead(200, { 'Content-Type': type.startsWith('text/') ? `${type}; charset=utf-8` : type, 'Cache-Control': cc, ETag: f.etag, 'Last-Modified': f.modified, 'Content-Length': String(f.body.length) });
+    res.end(req?.method === 'HEAD' ? undefined : f.body);
   }
 
   // ---------------------------------------------------------------- magic-link tokens
@@ -383,14 +427,23 @@ export function createApp(d: AppDeps): http.RequestListener {
     // raw body first, signature before anything else. Only verified events are stored.
     const wh = method === 'POST' ? /^\/webhooks\/(paddle|paypal|dodo)$/.exec(p) : null;
     if (wh) {
-      const raw = await readBody(req, MAX_JSON);
       const prov = providerById(wh[1])!;
-      const ctx = { cfg, pool, fetchImpl };
+      const ctx = bctx();
+      // Cheap checks first (size, per-IP limit, headers), so forged floods never reach a paid verify call.
+      const reject = async (status: number, reason: string) => {
+        d.log?.(`${prov.id} webhook rejected: ${reason}`);
+        await webhookGuard.rejected(ctx, prov.id, status, reason);
+        return send(res, status, { error: status === 401 ? 'invalid signature' : status === 429 ? 'slow down' : status === 413 ? 'too large' : status >= 500 ? 'try again later' : 'bad request' });
+      };
+      const pre = webhookGuard.before(prov.id, clientIp(req), req.headers['content-length']);
+      if (pre) { req.resume(); return reject(pre.status, pre.reason); }
+      const bad = prov.precheck?.(req);
+      if (bad) { req.resume(); return reject(401, bad); }
+      let raw: Buffer;
+      try { raw = await readBody(req, MAX_WEBHOOK_BYTES); } catch { return reject(413, 'too large'); }
+      if (prov.id === 'paypal' && !webhookGuard.allowVerify('paypal')) return reject(503, 'verify budget used up (PayPal retries later)');
       const v = await prov.verifyAndParseWebhook(ctx, req, raw);
-      if (!v.ok) {
-        d.log?.(`${prov.id} webhook rejected: ${v.reason}`);
-        return send(res, v.status, { error: v.status === 401 ? 'invalid signature' : v.status >= 500 ? 'try again later' : 'bad request' });
-      }
+      if (!v.ok) return reject(v.status, v.reason);
       const r = await processEvent(ctx, prov, v.event, v.payload);
       return send(res, r.status, { ok: r.status === 200, outcome: r.outcome });
     }
@@ -432,7 +485,7 @@ export function createApp(d: AppDeps): http.RequestListener {
     if (method === 'GET' && (p === '/app' || p === '/app/')) {
       const u = await currentUser(req);
       if (!u || u.via !== 'cookie') return send(res, 302, '', 'text/plain', { Location: '/login' });
-      const html = fs.readFileSync(path.join(UI_DIR, 'index.html'), 'utf8').replaceAll('__TOKEN__', u.csrf);
+      const html = loadFile(path.join(UI_DIR, 'index.html'))!.body.toString('utf8').replaceAll('__TOKEN__', u.csrf);
       return send(res, 200, html, 'text/html');
     }
     let m: RegExpMatchArray | null;
@@ -520,6 +573,7 @@ export function createApp(d: AppDeps): http.RequestListener {
         }
         case 'POST /api/auth/magic-link': {
           if (!serverLogin) throw new HttpError(400, 'Use Supabase login in the browser (signInWithOtp), then POST /api/auth/session.');
+          requireJsonType(req);
           const { email, next } = await json();
           const e = String(email ?? '').trim().toLowerCase();
           if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) || e.length > 200) throw new HttpError(400, "That email doesn't look right. Check for typos.");
@@ -560,9 +614,17 @@ export function createApp(d: AppDeps): http.RequestListener {
           return send(res, 302, '', 'text/plain', { Location: r.dest, 'Set-Cookie': cookie(signSession(r.uid, r.email), SESSION_DAYS * 86400) });
         }
         case 'POST /api/auth/session': {
+          // Login CSRF: a cross-site text/plain form could post an attacker's own token here and sign the victim into the
+          // attacker's account. Only JSON is accepted: a cross-site page cannot send that type without a CORS preflight
+          // (which this server never answers), so only our own pages get here.
+          requireJsonType(req);
           const { accessToken } = await json();
           let c;
-          try { c = await verifyJwt(String(accessToken ?? ''), jwtOpts); } catch (e) { throw new HttpError(401, `Login failed: ${(e as Error).message}`); }
+          try { c = await verifyJwt(String(accessToken ?? ''), jwtOpts); }
+          catch (e) {
+            if (!(e instanceof JwtError)) console.error('[auth] session check failed:', (e as Error).message); // e.g. the JWKS download; not shown to the visitor
+            throw new HttpError(401, e instanceof JwtError ? `Login failed: ${e.message}` : 'Login failed. Please try again in a minute.');
+          }
           const ok = await pool.query('select 1 from public.profiles where id = $1', [c.sub]);
           if (!ok.rowCount) throw new HttpError(401, "I can't find that account. Please sign in again.");
           await trackSignIn(pool, c.sub);
@@ -657,6 +719,7 @@ export function createApp(d: AppDeps): http.RequestListener {
           data = saved;
           if (!(await rateLimit(pool, uid, 'cv-retry', cfg.cvParsesPerDay * 3, 86400))) throw new HttpError(429, "That's the most tries for today. Please try again tomorrow, or fill in your details by hand.");
         } else {
+          if (!cvUploadLimit(uid)) throw new HttpError(429, 'That is a lot of uploads. Please wait an hour and try again.');
           data = await readBody(req, MAX_CV);
           if (data.subarray(0, 4).toString() !== '%PDF') throw new HttpError(400, "That file isn't a PDF. Please choose a PDF of your CV.");
           // A damaged or password-protected file: say so, keep the saved CV, and don't use up a daily upload.
@@ -757,11 +820,16 @@ export function createApp(d: AppDeps): http.RequestListener {
         }));
       }
       case 'POST /api/billing/checkout': {
-        const { planId, provider } = await json();
+        const body = await json();
+        const { planId, provider } = body;
         const plan = (await pool.query('select * from public.plans where id = $1 and price_cents > 0', [planId])).rows[0];
         if (!plan) throw new HttpError(400, "This plan isn't available right now. Please try again later.");
+        // Auto-renewal consent (California ARL): the unticked box must have been ticked; recorded below.
+        const noConsent = requireConsent(body);
+        if (noConsent) throw new HttpError(400, noConsent);
         if (preview) {
           if (!priceForPlan(cfg, plan.id)) throw new HttpError(400, "This plan isn't available right now. Please try again later.");
+          await recordConsent(pool, cfg, { userId: uid, planId: plan.id, provider: 'preview', priceCents: plan.price_cents, ip: clientIp(req) });
           await track(pool, 'plan_checkout_opened', uid, { plan: String(plan.id) });
           return send(res, 200, { kind: 'redirect', url: `/preview/checkout?plan=${encodeURIComponent(plan.id)}` });
         }
@@ -777,12 +845,28 @@ export function createApp(d: AppDeps): http.RequestListener {
         }
         await track(pool, 'plan_checkout_opened', uid, { plan: String(plan.id), provider: pick.provider });
         const email = (await pool.query('select email from public.profiles where id = $1', [uid])).rows[0]?.email ?? u.email ?? '';
+        const consentId = await recordConsent(pool, cfg, { userId: uid, planId: plan.id, provider: pick.provider, priceCents: plan.price_cents, ip: clientIp(req) });
+        let co;
         try {
-          return send(res, 200, await providerById(pick.provider)!.createCheckout({ cfg, pool, fetchImpl }, { id: uid, email }, plan.id));
+          co = await providerById(pick.provider)!.createCheckout(bctx(), { id: uid, email }, plan.id);
         } catch (err) {
-          console.error(`${pick.provider} checkout failed:`, err instanceof Error ? err.message : err);
-          throw new HttpError(502, "I couldn't open the payment page right now. Try again in a minute, or email hello@snidget.online.");
+          // Friendly words for the buyer, the real error for the owner (throttled alert).
+          throw new HttpError(502, await checkoutFailureMessage(bctx(), pick.provider, offered.map((m) => m.method), err));
         }
+        if (co.kind === 'redirect' && co.ref) {
+          await pool.query('update public.checkout_consents set provider_subscription_id = $2 where id = $1', [consentId, co.ref]);
+          const { ref: _ref, ...out } = co;
+          return send(res, 200, out);
+        }
+        return send(res, 200, co);
+      }
+      case 'POST /api/billing/confirm': {
+        // Back from PayPal (?subscription_id=I-...): read the subscription from PayPal ourselves and switch the plan on
+        // at once (same path and idempotency as the webhook). The query value is only a lookup key: it must belong to
+        // this user (custom_id), be one of our plans at our price and be ACTIVE, or nothing happens.
+        const { provider, subscriptionId } = await json();
+        if (!(await rateLimit(pool, uid, 'billing-confirm', 30, 3600))) throw new HttpError(429, 'Please wait a little and reload the page.');
+        return send(res, 200, await confirmReturn(bctx(), uid, String(provider ?? ''), String(subscriptionId ?? '')));
       }
       case 'POST /api/billing/portal': {
         const sub = (await pool.query('select * from public.subscriptions where user_id = $1', [uid])).rows[0] as SubRow | undefined;
@@ -906,12 +990,15 @@ export async function deleteAccount(d: Pick<AppDeps, 'pool' | 'cfg' | 'storage' 
   // Payment events have no foreign key (they can arrive before the user is known). The payment provider keeps the
   // billing records (PayPal, Dodo or Paddle), so our copies go too.
   await d.pool.query('delete from public.webhook_events where user_id = $1', [uid]);
+  await d.pool.query('delete from public.checkout_consents where user_id = $1', [uid]); // auto-renewal consent records
   await anonymiseUser(d.pool, uid); // analytics: the counts stay, the link to this person goes
   await d.authAdmin.deleteUser(uid);
 }
 
 export function startHttp(d: AppDeps): Promise<http.Server> {
-  const server = http.createServer(createApp(d));
+  const server = http.createServer(createApp({ ...d, warmPublic: d.warmPublic ?? d.cfg.mode === 'production' }));
   server.requestTimeout = 120_000;
+  // Nightly PayPal reconcile + first-renewal reminders (this process has the PayPal keys). Off in preview/tests.
+  if (d.cfg.mode === 'production') startBillingJobs({ cfg: d.cfg, pool: d.pool, fetchImpl: d.fetchImpl ?? fetch, mailer: d.mailer, log: d.log }, server);
   return new Promise((resolve) => server.listen(d.cfg.port, d.cfg.host, () => resolve(server)));
 }

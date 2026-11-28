@@ -51,7 +51,7 @@ test('Standard Webhooks signature: valid, wrong secret, tampered, stale (replay)
 
 test('checkout session: product, our user id in metadata, card/Apple Pay/Google Pay, return URLs', async () => {
   const uid = await newUser(pg, 'dodo-shop@example.com');
-  const r = await api.call('POST', '/api/billing/checkout', { token: signJwtForTest(uid, 'dodo-shop@example.com'), body: { planId: 'basic', provider: 'dodo' } });
+  const r = await api.call('POST', '/api/billing/checkout', { token: signJwtForTest(uid, 'dodo-shop@example.com'), body: { planId: 'basic', provider: 'dodo', consent: true } });
   assert.equal(r.status, 200, r.text);
   assert.deepEqual(r.json, { kind: 'redirect', url: 'https://test.checkout.dodopayments.com/session/cks_1' });
   const c = mock.calls.find((x) => x.url === 'https://test.dodopayments.com/checkouts')!;

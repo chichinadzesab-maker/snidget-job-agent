@@ -112,6 +112,30 @@ async function subscriptionForSale(ctx: ProviderCtx, resource: any): Promise<{ s
   return { subscriptionId: direct ?? sale?.billing_agreement_id ?? null, saleTotal: Number(sale?.amount?.total ?? NaN) || null };
 }
 
+// Dispute outcome codes (Disputes API v1, dispute_outcome.outcome_code).
+const SELLER_WINS = new Set(['RESOLVED_SELLER_FAVOUR', 'CANCELED_BY_BUYER', 'DENIED']);
+const BUYER_WINS = new Set(['RESOLVED_BUYER_FAVOUR', 'RESOLVED_WITH_PAYOUT', 'ACCEPTED', 'REFUNDED']);
+
+/** When this subscription last changed at PayPal (status, payment or failed payment), for ordering a GET-based sync
+ *  against webhooks: a sync of an unchanged subscription is never newer than the events we already applied. */
+export function paypalLastChange(s: any): Date {
+  const ts = [s?.status_update_time, s?.billing_info?.last_payment?.time, s?.billing_info?.last_failed_payment?.time, s?.start_time, s?.create_time]
+    .map((v) => (typeof v === 'string' ? Date.parse(v) : NaN)).filter(Number.isFinite);
+  return ts.length ? new Date(Math.max(...ts)) : new Date();
+}
+
+/** A subscription read with GET (return page, nightly reconcile) as one normalized event. The id depends only on
+ *  the PayPal state, so syncing an unchanged subscription again is a stored duplicate (no-op). */
+export function paypalSyncEvent(cfg: Config, s: any, source: 'return' | 'reconcile'): NormalizedEvent {
+  const occurredAt = paypalLastChange(s);
+  const type = `SYNC.${source.toUpperCase()}`;
+  const sub = paypalSubState(cfg, s, type);
+  const base = { provider: 'paypal' as const, type, occurredAt, userIdHint: s?.custom_id ?? null, email: s?.subscriber?.email_address ?? null };
+  const key = `${s?.id}:${s?.status}:${occurredAt.toISOString()}:${s?.billing_info?.failed_payments_count ?? 0}:${s?.billing_info?.next_billing_time ?? ''}`;
+  if (!sub) return { ...base, eventId: `sync:${key}`, kind: 'ignore', reason: `status_${String(s?.status ?? 'none').toLowerCase()}` };
+  return { ...base, eventId: `sync:${key}`, kind: 'subscription', sub };
+}
+
 export async function parsePaypalEvent(ctx: ProviderCtx, ev: any): Promise<NormalizedEvent> {
   const type = String(ev.event_type ?? '');
   const r = ev.resource ?? {};
@@ -120,7 +144,7 @@ export async function parsePaypalEvent(ctx: ProviderCtx, ev: any): Promise<Norma
   if (type.startsWith('BILLING.SUBSCRIPTION.')) {
     const sub = paypalSubState(ctx.cfg, r, type);
     if (!sub) return { ...base, kind: 'ignore', reason: `status_${String(r.status ?? 'none').toLowerCase()}` };
-    return { ...base, kind: 'subscription', sub, userIdHint: r.custom_id ?? null, email: r?.subscriber?.email_address ?? null };
+    return { ...base, kind: 'subscription', sub, userIdHint: r.custom_id ?? null, email: r?.subscriber?.email_address ?? null, ...(type === 'BILLING.SUBSCRIPTION.PAYMENT.FAILED' ? { notify: 'payment_failed' as const, notifyRef: base.eventId } : {}) };
   }
   if (type === 'PAYMENT.SALE.COMPLETED') {
     // A (renewal) payment went through: read the subscription again so the new period end is stored.
@@ -139,7 +163,28 @@ export async function parsePaypalEvent(ctx: ProviderCtx, ev: any): Promise<Norma
       }
     }
     if (!sub) return { ...base, kind: 'link', subscriptionId: subId, customerId: null, userIdHint: s?.custom_id ?? r.custom ?? null };
-    return { ...base, kind: 'subscription', sub, userIdHint: s?.custom_id ?? null, email: s?.subscriber?.email_address ?? null };
+    return { ...base, kind: 'subscription', sub, userIdHint: s?.custom_id ?? null, email: s?.subscriber?.email_address ?? null, notify: 'renewal', notifyRef: String(r.id ?? base.eventId) };
+  }
+  if (type === 'CUSTOMER.DISPUTE.CREATED' || type === 'CUSTOMER.DISPUTE.RESOLVED') {
+    // Dispute resource (Disputes API v1): dispute_id, disputed_transactions[].seller_transaction_id (= our sale id),
+    // reason, status, dispute_amount { currency_code, value }, dispute_life_cycle_stage (INQUIRY, CHARGEBACK, ...),
+    // dispute_outcome.outcome_code on RESOLVED.
+    const disputeId = String(r.dispute_id ?? '');
+    if (!disputeId) return { ...base, kind: 'ignore', reason: 'dispute_without_id' };
+    const tr = Array.isArray(r.disputed_transactions) ? r.disputed_transactions[0] ?? {} : {};
+    const { subscriptionId } = await subscriptionForSale(ctx, { sale_id: tr.seller_transaction_id ?? null });
+    const amount = r.dispute_amount ? `${r.dispute_amount.value ?? '?'} ${r.dispute_amount.currency_code ?? ''}`.trim() : '';
+    const common = { disputeId, subscriptionId, customerId: null, reason: String(r.reason ?? ''), amount, stage: String(r.dispute_life_cycle_stage ?? '') };
+    const email = tr?.buyer?.email ?? null;
+    if (type === 'CUSTOMER.DISPUTE.CREATED') {
+      // Delivered out of order after its RESOLVED event: nothing to pause.
+      if (await findStoredPayload(ctx.pool, 'paypal', 'CUSTOMER.DISPUTE.RESOLVED', ['resource', 'dispute_id'], disputeId)) return { ...base, kind: 'ignore', reason: 'dispute_already_resolved' };
+      return { ...base, kind: 'dispute', phase: 'opened', ...common, email };
+    }
+    const code = String(r?.dispute_outcome?.outcome_code ?? '');
+    if (SELLER_WINS.has(code)) return { ...base, kind: 'dispute', phase: 'won', ...common, email };
+    if (BUYER_WINS.has(code)) return { ...base, kind: 'dispute', phase: 'lost', ...common, email };
+    return { ...base, kind: 'ignore', reason: `dispute_outcome_${code.toLowerCase() || 'missing'}` }; // stays paused; the owner is alerted
   }
   if (type === 'PAYMENT.SALE.REFUNDED' || type === 'PAYMENT.SALE.REVERSED') {
     const { subscriptionId, saleTotal } = await subscriptionForSale(ctx, r);
@@ -175,7 +220,19 @@ export const paypalProvider: BillingProvider = {
     });
     const url = (j.links ?? []).find((l: any) => l?.rel === 'approve')?.href;
     if (!url || !/^https:\/\/(www\.)?(sandbox\.)?paypal\.com\//.test(url)) throw new Error('PayPal gave no approval link');
-    return { kind: 'redirect', url };
+    return { kind: 'redirect', url, ref: typeof j.id === 'string' ? j.id : undefined };
+  },
+
+  // Free checks before the paid-for verify call: all five headers, sane values, a PayPal certificate URL.
+  precheck(req) {
+    const h = (n: string) => header(req as any, n);
+    const need = ['paypal-auth-algo', 'paypal-cert-url', 'paypal-transmission-id', 'paypal-transmission-sig', 'paypal-transmission-time'];
+    if (need.some((n) => !h(n))) return 'missing PayPal signature headers';
+    if (need.some((n) => h(n).length > 2048)) return 'oversized PayPal header';
+    if (!/^https:\/\/api(-m)?(\.sandbox)?\.paypal\.com\//.test(h('paypal-cert-url'))) return 'cert url is not paypal.com';
+    if (!/^[A-Za-z0-9]{3,40}$/.test(h('paypal-auth-algo'))) return 'bad auth algo';
+    if (!Number.isFinite(Date.parse(h('paypal-transmission-time')))) return 'bad transmission time';
+    return null;
   },
 
   async verifyAndParseWebhook(ctx, req, raw): Promise<WebhookParse> {

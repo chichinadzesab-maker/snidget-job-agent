@@ -19,6 +19,12 @@ export const paddleProvider: BillingProvider = {
     };
   },
 
+  precheck(req) {
+    const s = req.headers['paddle-signature'];
+    if (!s || Array.isArray(s)) return 'missing Paddle-Signature';
+    return s.length > 4096 ? 'oversized signature header' : null;
+  },
+
   async verifyAndParseWebhook({ cfg }, req, raw) {
     const v = verifyPaddleSignature(raw, req.headers['paddle-signature'] as string | undefined, cfg.paddle.webhookSecrets, cfg.paddle.toleranceSec);
     if (!v.ok) return { ok: false, status: 401, reason: v.reason };

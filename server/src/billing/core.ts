@@ -1,6 +1,8 @@
 import { trackBilling } from '../analytics.ts';
 import type { Config } from '../config.ts';
 import { tx, type Pool } from '../db.ts';
+import { ownerAlert } from './alerts.ts';
+import { sendBillingEmail } from './emails.ts';
 import type { BillingProvider, NormalizedEvent, ProviderCtx, ProviderId, SubRow, SubState } from './types.ts';
 
 // Provider-neutral webhook handling. Every provider's events land here after the signature check.
@@ -31,22 +33,111 @@ export async function processEvent(ctx: ProviderCtx, provider: BillingProvider |
     if (prev?.processed_at) return { status: 200, outcome: 'duplicate' };
     // received before but processing failed: try again below
   }
+  let applied: Applied;
   try {
-    let { outcome, userId, cancelSub, cancelReason } = await applyEvent(pool, ctx.cfg, ev, !!provider?.cancel);
+    applied = await applyEvent(pool, ctx.cfg, ev, !!provider?.cancel);
+    let { outcome } = applied;
+    const { userId, cancelSub, cancelReason } = applied;
     if (outcome === 'applied' && userId && ev.kind === 'subscription') {
       const a = ev.analytics ?? { type: ev.sub.status === 'canceled' ? 'subscription.canceled' : 'subscription.updated', data: { status: ev.sub.status, scheduled_change: ev.sub.cancelAtPeriodEnd ? { action: 'cancel' } : null } };
       await trackBilling(pool, a.type, a.data, userId, ev.sub.planId ?? undefined);
     }
-    // Money went back (refund / chargeback), or a second subscription was bought by mistake: the provider must not charge again.
+    // Money went back (refund / chargeback / lost dispute), or a second subscription was bought by mistake: the provider must not charge again.
     if (cancelSub && provider?.cancel) {
-      try { await provider.cancel(ctx, cancelSub, cancelReason ?? (outcome === 'chargeback' ? 'Payment disputed' : 'Payment refunded')); }
-      catch (e) { outcome += ` (provider cancel failed: ${(e as Error).message.slice(0, 120)})`; }
+      try { await provider.cancel(ctx, cancelSub, cancelReason ?? (outcome === 'chargeback' || outcome === 'dispute_lost' ? 'Payment disputed' : 'Payment refunded')); }
+      catch (e) { outcome += ` (provider cancel failed: ${(e as Error).message.slice(0, 120)})`; applied.cancelFailed = true; }
     }
+    applied.outcome = outcome;
     await pool.query('update public.webhook_events set processed_at = now(), outcome = $2, user_id = $3 where event_id = $1', [id, outcome, userId]);
-    return { status: 200, outcome };
   } catch (e) {
-    await pool.query('update public.webhook_events set outcome = $2 where event_id = $1', [id, `error: ${(e as Error).message.slice(0, 300)}`]);
+    const msg = (e as Error).message.slice(0, 300);
+    await pool.query('update public.webhook_events set outcome = $2 where event_id = $1', [id, `error: ${msg}`]).catch(() => {});
+    await ownerAlert(ctx, `handler_error:${ev.provider}`, `${ev.provider} billing event failed (${ev.type})`, [
+      `A ${ev.provider} event could not be applied. The provider retries it; if this keeps happening, paid users may not get (or lose) access.`,
+      `Event: ${id} (${ev.type})`, `Error: ${msg}`,
+      'Look at public.webhook_events rows with outcome like \'error:%\'.',
+    ], { everyMin: 30 });
     return { status: 500, outcome: 'error' }; // the provider retries
+  }
+  // Emails and alerts never fail the webhook (it is already applied and recorded).
+  await afterApplied(ctx, ev, applied).catch((e) => console.error(`billing follow-up failed: ${(e as Error).message}`));
+  return { status: 200, outcome: applied.outcome };
+}
+
+/** Customer emails + owner alerts for an applied event. */
+async function afterApplied(ctx: ProviderCtx, ev: NormalizedEvent, a: Applied) {
+  const { pool } = ctx;
+  const uid = a.userId;
+  const who = uid ? (await pool.query('select email from public.profiles where id = $1', [uid])).rows[0]?.email ?? uid : 'unknown user';
+  const subOf = (e: NormalizedEvent) => (e.kind === 'subscription' ? e.sub.id : e.kind === 'ignore' ? null : e.subscriptionId);
+  const sid = subOf(ev) ?? '?';
+  const where = ev.provider === 'paypal' ? 'PayPal > Activity' : ev.provider === 'dodo' ? 'the Dodo dashboard' : 'the Paddle dashboard';
+
+  if (a.outcome.startsWith('duplicate_sub_cancelled')) {
+    await ownerAlert(ctx, `duplicate:${sid}`, `Refund needed: duplicate ${ev.provider} subscription for ${who}`, [
+      `${who} already had a paid plan, and a second subscription (${sid}) went active too (for example two checkout tabs).`,
+      `Snidget kept the current plan and cancelled ${sid} at ${ev.provider}${a.cancelFailed ? ' -- BUT THE CANCEL FAILED: cancel it by hand now' : ''}.`,
+      `To do: refund the first payment of ${sid} in ${where}.`,
+    ], { everyMin: 24 * 60 });
+    if (a.cancelFailed) return;
+  } else if (a.cancelFailed) {
+    await ownerAlert(ctx, `cancel_failed:${sid}`, `Cancel at ${ev.provider} failed for ${who}`, [
+      `After "${a.outcome}" Snidget tried to cancel subscription ${sid} at ${ev.provider} so it never charges again, and that failed.`,
+      `To do: cancel ${sid} by hand in ${where}.`,
+    ], { everyMin: 24 * 60 });
+  }
+  if (ev.kind === 'chargeback' || (ev.kind === 'dispute' && ev.phase === 'lost')) {
+    await ownerAlert(ctx, `chargeback:${ev.eventId}`, `Chargeback / reversal (${ev.provider}) for ${who}`, [
+      `Money for subscription ${sid} was taken back (${ev.type}). Paid access ended and the subscription was cancelled at the provider.`,
+      `Outcome: ${a.outcome}`, `Check ${where}.`,
+    ], { everyMin: 24 * 60 });
+  }
+  if (ev.kind === 'dispute' && ev.phase !== 'lost') {
+    const opened = ev.phase === 'opened';
+    await ownerAlert(ctx, `dispute:${ev.disputeId}:${ev.phase}`, opened ? `Dispute opened (${ev.provider}) by ${who}: answer within 10 days` : `Dispute ${ev.disputeId} resolved in our favour`, opened ? [
+      `${who} opened a payment dispute ${ev.disputeId} (${ev.stage || 'stage unknown'}, reason ${ev.reason || 'unknown'}, ${ev.amount || 'amount unknown'}) for subscription ${sid}.`,
+      `Paid features are paused for this user until the dispute ends (${a.outcome}).`,
+      'To do: answer in PayPal > Resolution Center. Refunding is often cheaper than arguing. Evidence: public.checkout_consents (terms version, time, price), email_log (receipts), runs / usage for this user.',
+    ] : [`Dispute ${ev.disputeId} for ${who} (subscription ${sid}) ended without money going back. Paid features are back (${a.outcome}).`], { everyMin: 24 * 60 });
+  }
+  if (ev.kind === 'ignore' && ev.reason.startsWith('dispute_outcome_')) {
+    await ownerAlert(ctx, `dispute_unknown:${ev.eventId}`, `Dispute ended with an unknown outcome (${ev.reason})`, [
+      `A ${ev.provider} dispute ended with ${ev.reason}. Snidget kept that user's paid features paused.`,
+      'Check the dispute in PayPal > Resolution Center. If we won: set subscriptions.disputed_at = null for that user.',
+    ], { everyMin: 24 * 60 });
+  }
+  if (a.outcome === 'no_user' && (ev.kind === 'subscription' || ev.kind === 'dispute')) {
+    await ownerAlert(ctx, `no_user:${sid}`, `${ev.provider} payment for an unknown Snidget user`, [
+      `Event ${ev.type} for subscription ${sid} matched no Snidget account (custom id / email${ev.email ? ` ${ev.email}` : ''}).`,
+      'Someone may have paid without getting access. Find the buyer in the provider dashboard and help or refund them.',
+    ], { everyMin: 24 * 60 });
+  }
+  if (a.outcome.startsWith('unknown_price') || a.outcome.startsWith('ignored_amount_mismatch')) {
+    await ownerAlert(ctx, `money_check:${sid === '?' ? ev.eventId : sid}`, `${ev.provider} payment did not match a plan (${who})`, [
+      `Event ${ev.type} for subscription ${sid}: ${a.outcome}.`,
+      'No access was given. Either a plan/price id is missing in the env, or the payment was not for our price. Check the provider dashboard.',
+    ], { everyMin: 24 * 60 });
+  }
+
+  // ---- customer emails
+  if (!uid || ev.kind !== 'subscription') return;
+  const s = ev.sub;
+  if (!s.planId) return;
+  const base = { planId: s.planId, provider: ev.provider, nextDate: s.periodEnd };
+  if (a.activated) await sendBillingEmail(ctx, 'welcome', `${ev.provider}:${s.id}`, uid, base);
+  if (ev.provider !== 'paypal') return;
+  // 'ignored_old' too: the return-page / nightly sync may have stored this state first (same payment, no email yet).
+  const current = (a.outcome === 'applied' || a.outcome === 'ignored_old')
+    && (await pool.query('select 1 from public.subscriptions where user_id = $1 and provider = $2 and provider_subscription_id = $3', [uid, ev.provider, s.id])).rowCount;
+  if (ev.notify === 'renewal' && current && !a.activated && s.status === 'active') {
+    // The first payment comes right after activation: the welcome email already covers it.
+    const welcome = (await pool.query(`select sent_at from public.billing_emails where kind = 'welcome' and ref = $1`, [`${ev.provider}:${s.id}`])).rows[0];
+    const fresh = welcome && Date.now() - new Date(welcome.sent_at).getTime() < 2 * 86_400_000;
+    if (!fresh) await sendBillingEmail(ctx, 'renewal', `${ev.provider}:${ev.notifyRef ?? ev.eventId}`, uid, base);
+  }
+  if ((ev.notify === 'payment_failed' || a.becamePastDue) && a.outcome === 'applied' && s.status === 'past_due') {
+    // One "payment failed" email per subscription and billing month (PayPal retries every few days).
+    await sendBillingEmail(ctx, 'failed', `${ev.provider}:${s.id}:${ev.occurredAt.toISOString().slice(0, 7)}`, uid, { ...base, nextDate: null });
   }
 }
 
@@ -78,7 +169,14 @@ export function entitledNow(s: Pick<SubRow, 'plan_id' | 'status' | 'current_peri
 }
 const entitling = (st: SubState['status']) => st === 'active' || st === 'trialing' || st === 'past_due';
 
-type Applied = { outcome: string; userId: string | null; cancelSub?: string | null; cancelReason?: string };
+type Applied = {
+  outcome: string; userId: string | null; cancelSub?: string | null; cancelReason?: string;
+  /** This subscription just started giving paid access (welcome email). */
+  activated?: boolean;
+  /** This subscription just went from paid to past due (payment failed email). */
+  becamePastDue?: boolean;
+  cancelFailed?: boolean;
+};
 
 async function applyEvent(pool: Pool, cfg: Config, ev: NormalizedEvent, canCancel = false): Promise<Applied> {
   if (ev.kind === 'ignore') return { outcome: `ignored_${ev.reason}`, userId: null };
@@ -105,8 +203,30 @@ async function applyEvent(pool: Pool, cfg: Config, ev: NormalizedEvent, canCance
       if (other && subId) return { outcome: 'ignored_other_sub', userId: uid };
       if (ev.kind === 'refund' && ev.partial) return { outcome: 'refund_partial', userId: uid };
       await c.query(`update public.subscriptions set status = 'canceled', current_period_end = null, cancel_at_period_end = false,
+                     disputed_at = null, dispute_id = null,
                      last_event_at = greatest(coalesce(last_event_at, $2), $2) where user_id = $1`, [uid, occurred]);
       return { outcome: ev.kind === 'refund' ? 'refunded' : 'chargeback', userId: uid, cancelSub: subId };
+    }
+
+    if (ev.kind === 'dispute') {
+      // Only the subscription that was paid for is affected (a dispute about an old, replaced plan pauses nothing).
+      if (other && subId) return { outcome: 'ignored_other_sub', userId: uid };
+      if (!cur) return { outcome: 'dispute_no_subscription', userId: uid };
+      if (ev.phase === 'opened') {
+        // Paid features pause while the dispute is open (user_entitlements ignores a disputed row). The plan, the
+        // period and the provider state stay as they are, so winning simply clears the flag.
+        await c.query('update public.subscriptions set disputed_at = coalesce(disputed_at, $2), dispute_id = $3 where user_id = $1', [uid, occurred, ev.disputeId]);
+        return { outcome: 'dispute_opened', userId: uid };
+      }
+      if (ev.phase === 'won') {
+        // Another dispute still open on this row: keep paused until that one ends too.
+        const r = await c.query('update public.subscriptions set disputed_at = null, dispute_id = null where user_id = $1 and (dispute_id is null or dispute_id = $2)', [uid, ev.disputeId]);
+        return { outcome: r.rowCount ? 'dispute_won' : 'dispute_won_other_open', userId: uid };
+      }
+      // Lost (money went back to the buyer): like a chargeback.
+      await c.query(`update public.subscriptions set status = 'canceled', current_period_end = null, cancel_at_period_end = false,
+                     disputed_at = null, dispute_id = null, last_event_at = greatest(coalesce(last_event_at, $2), $2) where user_id = $1`, [uid, occurred]);
+      return { outcome: 'dispute_lost', userId: uid, cancelSub: subId ?? (same ? cur.provider_subscription_id : null) };
     }
 
     // ---- full subscription state
@@ -153,7 +273,14 @@ async function applyEvent(pool: Pool, cfg: Config, ev: NormalizedEvent, canCance
          provider_status = excluded.provider_status, current_period_end = excluded.current_period_end,
          cancel_at_period_end = excluded.cancel_at_period_end, last_event_at = excluded.last_event_at`,
       [uid, s.planId, s.status, ev.provider, s.customerId, s.id, s.priceId, s.providerStatus, periodEnd, cancelAtEnd, occurred]);
-    return { outcome: 'applied', userId: uid };
+    // A different subscription took over this row: an open dispute belonged to the old one.
+    if (other) await c.query('update public.subscriptions set disputed_at = null, dispute_id = null where user_id = $1', [uid]);
+    const wasPaying = same && (cur!.status === 'active' || cur!.status === 'trialing');
+    return {
+      outcome: 'applied', userId: uid,
+      activated: (s.status === 'active' || s.status === 'trialing') && !wasPaying,
+      becamePastDue: s.status === 'past_due' && !(same && cur!.status === 'past_due'),
+    };
   });
 }
 

@@ -49,7 +49,7 @@ test('plans list card (Dodo) first, then PayPal; PayPal checkout = approval link
   assert.deepEqual(pro.methods, [{ provider: 'dodo', method: 'card' }, { provider: 'paypal', method: 'paypal' }], 'Dodo comes before Paddle for cards; PayPal second');
   assert.deepEqual(plans.find((p: any) => p.id === 'free').methods, []);
 
-  const co = await api.call('POST', '/api/billing/checkout', { token: t, body: { planId: 'pro', provider: 'paypal' } });
+  const co = await api.call('POST', '/api/billing/checkout', { token: t, body: { planId: 'pro', provider: 'paypal', consent: true } });
   assert.equal(co.status, 200, co.text);
   assert.deepEqual(co.json, { kind: 'redirect', url: 'https://www.sandbox.paypal.com/webapps/billing/subscriptions?ba_token=BA-TEST' });
   const created = mock.calls.find((c) => c.method === 'POST' && c.url.endsWith('/v1/billing/subscriptions'))!;
@@ -65,19 +65,19 @@ test('plans list card (Dodo) first, then PayPal; PayPal checkout = approval link
   assert.match(body.application_context.cancel_url, /\/app\?checkout=cancel$/);
 
   // no provider given: the first offered method (card)
-  const card = await api.call('POST', '/api/billing/checkout', { token: t, body: { planId: 'basic' } });
+  const card = await api.call('POST', '/api/billing/checkout', { token: t, body: { planId: 'basic', consent: true } });
   assert.equal(card.json.url, 'https://test.checkout.dodopayments.com/session/cks_1');
   // unknown provider
-  assert.equal((await api.call('POST', '/api/billing/checkout', { token: t, body: { planId: 'basic', provider: 'stripe' } })).status, 400);
+  assert.equal((await api.call('POST', '/api/billing/checkout', { token: t, body: { planId: 'basic', provider: 'stripe', consent: true } })).status, 400);
   assert.equal(await plan(uid), 'free', 'opening a checkout never grants anything');
 });
 
 test('PayPal checkout failure gives a friendly 502', async () => {
   const uid = await newUser(pg, 'ppdown@example.com');
   mock.failNext('/v1/billing/subscriptions', 500);
-  const r = await api.call('POST', '/api/billing/checkout', { token: token(uid, 'ppdown@example.com'), body: { planId: 'basic', provider: 'paypal' } });
+  const r = await api.call('POST', '/api/billing/checkout', { token: token(uid, 'ppdown@example.com'), body: { planId: 'basic', provider: 'paypal', consent: true } });
   assert.equal(r.status, 502);
-  assert.match(r.json.error, /payment page/);
+  assert.equal(r.json.error, 'PayPal is having a moment. Try card, or try again later.');
 });
 
 test('webhook verification: good, bad, missing headers, PayPal down; event is posted back byte for byte', async () => {
@@ -244,7 +244,7 @@ test('Account: cancel at PayPal (paid month kept), manage link, no second subscr
   assert.equal(me.subscription.provider, 'paypal');
   assert.equal(me.subscription.selfCancel, true);
 
-  const second = await api.call('POST', '/api/billing/checkout', { token: t, body: { planId: 'pro', provider: 'dodo' } });
+  const second = await api.call('POST', '/api/billing/checkout', { token: t, body: { planId: 'pro', provider: 'dodo', consent: true } });
   assert.equal(second.status, 409, 'a second subscription would charge twice');
   assert.match(second.json.error, /cancel it in Account first/);
 
@@ -262,7 +262,7 @@ test('Account: cancel at PayPal (paid month kept), manage link, no second subscr
   assert.equal((await api.call('POST', '/api/billing/cancel', { token: t, body: {} })).json.already, true);
 
   // after cancelling, a new plan can be bought
-  assert.equal((await api.call('POST', '/api/billing/checkout', { token: t, body: { planId: 'pro', provider: 'paypal' } })).status, 200);
+  assert.equal((await api.call('POST', '/api/billing/checkout', { token: t, body: { planId: 'pro', provider: 'paypal', consent: true } })).status, 200);
 
   // PayPal is down: friendly error, nothing changed locally
   const u2 = await newUser(pg, 'ppcancel2@example.com');

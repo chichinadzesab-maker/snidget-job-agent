@@ -184,9 +184,23 @@ export function createPublic(pool: Pool, opts: PublicOpts = {}) {
     return true;
   };
 
+  // The counters scan the whole jobs table (~10 s on the Free database: no last_seen index on purpose, see 0005).
+  // Stale-while-revalidate: once a value exists, visitors always get it at once; an old one is refreshed in the
+  // background (one query at a time). Only the very first call after a start waits, and warm() makes that the server.
+  let statsLoading: Promise<unknown> | null = null;
   async function stats() {
     const now = clock();
     if (statsCache && now - statsCache.at < cacheMs) return statsCache.v;
+    if (statsCache) { refreshStats(); return statsCache.v; }
+    return refreshStats();
+  }
+  function refreshStats(): Promise<unknown> {
+    statsLoading ??= loadStats().finally(() => { statsLoading = null; });
+    statsLoading.catch((e) => console.error('[public] stats refresh failed:', (e as Error).message));
+    return statsLoading;
+  }
+  async function loadStats() {
+    const now = clock();
     const r = (await pool.query(`
       select count(*) filter (where last_seen > now() - interval '1 day')::int as checked_today,
              count(*)::int as checked_week,
@@ -252,7 +266,7 @@ export function createPublic(pool: Pool, opts: PublicOpts = {}) {
     return v;
   }
 
-  return async function handlePublic(method: string, p: string, url: URL, ip: string): Promise<PublicReply | null> {
+  const handlePublic = async function handlePublic(method: string, p: string, url: URL, ip: string): Promise<PublicReply | null> {
     if (!p.startsWith('/api/public/')) return null;
     if (method !== 'GET') return { status: 405, body: { error: 'Use GET.' } };
     if (p !== '/api/public/try' && p !== '/api/public/stats') return { status: 404, body: { error: 'Not found' } };
@@ -270,4 +284,6 @@ export function createPublic(pool: Pool, opts: PublicOpts = {}) {
       return { status: 503, body: { error: 'Search is taking a nap. Please try again in a moment.' } };
     }
   };
+  /** Loads the landing-page counters ahead of the first visitor (called once at server start; errors are only logged). */
+  return Object.assign(handlePublic, { warm: () => refreshStats().then(() => undefined, () => undefined) });
 }

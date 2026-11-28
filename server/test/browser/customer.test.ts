@@ -226,6 +226,7 @@ describe('customer journey', { timeout: 15 * 60_000 }, () => {
   });
 
   step('fake checkout: pay, plan changes to Pro, then cancel in the billing page', async () => {
+    await click(page, 'dialog.modal [data-consent="basic"]'); // auto-renewal consent box, required before paying
     await click(page, 'dialog.modal [data-buy="basic"]');
     await page.waitForFunction(() => location.pathname === '/preview/checkout', { timeout: T });
     await click(page, 'button[value=paid]');

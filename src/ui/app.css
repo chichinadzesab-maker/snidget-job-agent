@@ -508,3 +508,16 @@ h3{font-weight:750}
 :root[data-theme=light] .wm-light{display:block!important}
 @media (prefers-color-scheme:light){:root.auto-theme:not([data-theme=dark]) .wm-dark{display:none!important}:root.auto-theme:not([data-theme=dark]) .wm-light{display:block!important}}
 .run h2{font-family:var(--sans);font-stretch:100%;font-weight:700;letter-spacing:-.01em;font-size:1rem}
+
+/* checkout: price line + auto-renewal consent before the pay buttons (hosted.js planList) */
+.plan .renew-line{margin:0 0 8px;font-size:.84rem;line-height:1.45;color:var(--text)}
+.plan .consent{display:flex;gap:8px;align-items:flex-start;font-size:.8rem;line-height:1.4;color:var(--mut);margin:0 0 12px;cursor:pointer;min-height:24px}
+.plan .consent input{width:18px;height:18px;flex:none;margin:1px 0 0;accent-color:var(--c3)}
+.plan .consent a{color:inherit;text-decoration:underline}
+.plan .pay-btns{display:flex;flex-direction:column;gap:6px}
+.plan .pay-btns .btn{align-self:stretch;justify-content:center;min-height:44px}
+.plan .pay-btns .btn:disabled{opacity:.45;cursor:not-allowed}
+.plan .pay-btns .btn[aria-busy="true"]{opacity:.8;cursor:progress}
+.plan .renew.done .tick{display:none}
+.plan .renew:not(.done){color:var(--mut)}
+dialog.confirm-cancel p{line-height:1.5;max-width:460px}

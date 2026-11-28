@@ -200,15 +200,25 @@ export async function reportRows(q: Q, uid: string, runIds: number[] | null): Pr
 }
 
 /** minScore: the user's minimum match score; "apply" below it counts as a maybe (isGoodFit in src/report.ts). */
+// "Jobs seen" is the same number for everyone and counting ~75k rows took ~170 ms on every app load (measured on
+// production): counted at most once per 10 minutes per database pool.
+const jobsCount = new WeakMap<object, { at: number; n: number }>();
+async function jobsInDb(q: Q): Promise<number> {
+  const hit = jobsCount.get(q);
+  if (hit && Date.now() - hit.at < 10 * 60_000) return hit.n;
+  const n = (await q.query('select count(*)::int n from public.jobs')).rows[0].n as number;
+  jobsCount.set(q, { at: Date.now(), n });
+  return n;
+}
+
 export async function totals(q: Q, uid: string, minScore = 0) {
-  const r = await q.query(
-    `select (select count(*)::int from public.jobs) jobs,
-       (select count(*)::int from public.matches where user_id = $1 and verdict <> 'filtered') evaluated,
+  const [r, jobs] = await Promise.all([q.query(
+    `select (select count(*)::int from public.matches where user_id = $1 and verdict <> 'filtered') evaluated,
        (select count(*)::int from public.matches where user_id = $1 and verdict = 'apply' and coalesce(score, 0) >= $2) fits,
        (select count(*)::int from public.matches where user_id = $1 and (verdict = 'maybe' or (verdict = 'apply' and coalesce(score, 0) < $2))) maybes,
-       (select count(*)::int from public.applications where user_id = $1 and status in ('drafted','sent')) drafted`, [uid, minScore]);
+       (select count(*)::int from public.applications where user_id = $1 and status in ('drafted','sent')) drafted`, [uid, minScore]), jobsInDb(q)]);
   const t = r.rows[0];
-  return { jobsInDb: t.jobs, evaluated: t.evaluated, fits: t.fits, maybes: t.maybes, drafted: t.drafted };
+  return { jobsInDb: jobs, evaluated: t.evaluated, fits: t.fits, maybes: t.maybes, drafted: t.drafted };
 }
 
 export async function runLog(q: Q, runId: number, uid: string, message: string, level: 'info' | 'warn' | 'error' = 'info') {

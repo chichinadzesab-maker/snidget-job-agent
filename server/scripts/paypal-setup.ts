@@ -43,6 +43,8 @@ export const WEBHOOK_EVENTS = [
   'BILLING.SUBSCRIPTION.ACTIVATED', 'BILLING.SUBSCRIPTION.UPDATED', 'BILLING.SUBSCRIPTION.CANCELLED',
   'BILLING.SUBSCRIPTION.SUSPENDED', 'BILLING.SUBSCRIPTION.EXPIRED', 'BILLING.SUBSCRIPTION.PAYMENT.FAILED',
   'BILLING.SUBSCRIPTION.RE-ACTIVATED', // a suspended subscription is active again (exact name from GET /v1/notifications/webhooks-event-types)
+  'CUSTOMER.DISPUTE.CREATED', // dispute opened: paid features paused, owner alerted
+  'CUSTOMER.DISPUTE.RESOLVED', // dispute ended: restored (we won) or ended like a chargeback (buyer won)
   'PAYMENT.SALE.COMPLETED', 'PAYMENT.SALE.REFUNDED', 'PAYMENT.SALE.REVERSED',
 ];
 

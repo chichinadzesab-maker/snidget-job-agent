@@ -145,7 +145,7 @@ test('API: auth required, CSRF for cookie sessions, CV upload fills the profile,
   // billing endpoints
   const plans = await api.call('GET', '/api/billing/plans', { token: t });
   assert.deepEqual(plans.json.filter((p: any) => p.purchasable).map((p: any) => p.id), ['basic', 'pro']);
-  const co = await api.call('POST', '/api/billing/checkout', { token: t, body: { planId: 'pro' } });
+  const co = await api.call('POST', '/api/billing/checkout', { token: t, body: { planId: 'pro', consent: true } });
   assert.equal(co.json.kind, 'paddle-js');
   assert.equal(co.json.priceId, 'pri_pro_m');
   assert.deepEqual(co.json.customData, { user_id: uid });

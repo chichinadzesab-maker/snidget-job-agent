@@ -101,6 +101,8 @@ test('account delete removes every row of the user in every table (and their CV 
     await pg.pool.query(`insert into public.email_log (user_id, kind, to_email, provider, status) values ($1,'digest','x@example.com','outbox','outbox')`, [u]);
     await saveGmailConnection(pg.pool, cfg, u, 'g@gmail.com', 'tok');
     await pg.pool.query(`insert into public.webhook_events (event_id, provider, event_type, payload, user_id) values ($1,'paddle','subscription.created','{}'::jsonb,$2)`, [`evt-${u}`, u]);
+    await pg.pool.query(`insert into public.checkout_consents (user_id, plan_id, provider, price_cents, terms_version, consent_text) values ($1,'basic','paypal',1199,'t','x')`, [u]);
+    await pg.pool.query(`insert into public.billing_emails (kind, ref, user_id) values ('welcome', $1, $1::text::uuid)`, [u]);
   }
   const storage = memStorage();
   await storage.put(`${uid}/cv.pdf`, Buffer.from('%PDF'), 'application/pdf');
@@ -160,5 +162,39 @@ test('public site: security.txt, sitemap and robots are served; other dot-files 
       const r = await api.call('GET', p);
       assert.equal(r.status, p === '/help.html' ? 200 : 404, p);
     }
+  } finally { await api.close(); }
+});
+
+test('login CSRF: /api/auth/session accepts JSON only (a cross-site text/plain form cannot sign anyone in)', async () => {
+  const api = await startApi(pg, testConfig({ databaseUrl: pg.url }));
+  try {
+    const uid = await newUser(pg, 'csrf-login@example.com');
+    const tok = signHs256({ sub: uid, email: 'csrf-login@example.com', aud: 'authenticated', role: 'authenticated', exp: nowSec() + 600 }, TEST_JWT_SECRET);
+    // What a hostile page's <form enctype="text/plain"> would send: valid JSON in the body, but not the JSON type.
+    const forged = await api.call('POST', '/api/auth/session', { raw: `{"accessToken":"${tok}","x":"="}`, headers: { 'Content-Type': 'text/plain' } });
+    assert.equal(forged.status, 415);
+    assert.equal(forged.headers.get('set-cookie'), null, 'no session cookie');
+    const real = await api.call('POST', '/api/auth/session', { body: { accessToken: tok } });
+    assert.equal(real.status, 200);
+    assert.match(real.headers.get('set-cookie') ?? '', /^sid=/);
+  } finally { await api.close(); }
+});
+
+test('static files: ETag + 304, ?v= links cached for a year (immutable), plain links short', async () => {
+  const api = await startApi(pg, testConfig({ databaseUrl: pg.url }));
+  try {
+    const plain = await api.call('GET', '/style.css');
+    assert.equal(plain.status, 200);
+    const etag = plain.headers.get('etag');
+    assert.match(etag ?? '', /^"[\w-]{20}"$/);
+    assert.doesNotMatch(plain.headers.get('cache-control') ?? '', /immutable/);
+    const again = await api.call('GET', '/style.css', { headers: { 'If-None-Match': etag! } });
+    assert.equal(again.status, 304);
+    assert.equal(again.text, '');
+    assert.equal((await api.call('GET', '/style.css', { headers: { 'If-None-Match': '"other"' } })).status, 200);
+    const v = await api.call('GET', '/app/ui/tokens.css?v=20990101');
+    assert.equal(v.status, 200);
+    assert.equal(v.headers.get('cache-control'), 'public, max-age=31536000, immutable');
+    assert.match((await api.call('GET', '/?v=1')).headers.get('cache-control') ?? '', /max-age=60/, 'pages are never immutable');
   } finally { await api.close(); }
 });

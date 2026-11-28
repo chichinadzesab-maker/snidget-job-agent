@@ -40,8 +40,15 @@ const Hosted = {
     if (!this.me.features?.gmailSending) $$('#apply-mode option').forEach((o) => { if (o.value !== 'show') { o.disabled = true; o.textContent += ' (coming soon)'; } });
     const q = new URLSearchParams(location.search);
     if (q.get('gmail') === 'connected') setTimeout(() => toast('Gmail connected. Nice.'), 400);
-    if (q.get('gmail') === 'error') setTimeout(() => toast("Google sign-in didn't finish" + (q.get('reason') ? ': ' + q.get('reason') : '') + '. You can try again any time.', 7000), 400);
-    if (q.get('checkout') === 'success') setTimeout(() => this.waitForPlan(), 300);
+    // Never echo the URL text (anyone can craft a link): fixed words per known reason code.
+    const GMAIL_REASONS = { access_denied: 'you closed the Google window', cancelled: 'you closed the Google window', expired: 'the link was too old' };
+    if (q.get('gmail') === 'error') setTimeout(() => toast("Google sign-in didn't finish" + (GMAIL_REASONS[q.get('reason')] ? ` (${GMAIL_REASONS[q.get('reason')]})` : '') + '. You can try again any time.', 7000), 400);
+    if (q.get('checkout') === 'success') {
+      // Back from PayPal: ask the server to check the subscription with PayPal right away (it verifies everything),
+      // then fall back to waiting for the webhook.
+      const sid = q.get('provider') === 'paypal' ? q.get('subscription_id') : null;
+      setTimeout(() => this.confirmReturn(sid), 300);
+    }
     if (q.get('checkout') === 'cancel') setTimeout(() => toast('Checkout closed. Nothing was charged.'), 400);
     if (q.has('gmail') || q.has('checkout')) history.replaceState(null, '', location.pathname + location.hash);
   },
@@ -79,13 +86,17 @@ const Hosted = {
       gm && p.allowGmail ? `Gmail drafts${p.maxSendsPerDay ? ' and sending' : ''}` : '',
       gm && p.maxDraftsPerDay ? `Up to ${p.maxDraftsPerDay} drafts a day` : '',
     ].filter(Boolean);
-    // One button per way to pay (server order: card first, then PayPal). data-buy stays the plan id.
+    // Price line + an unticked consent box BEFORE the pay buttons (California auto-renewal law); the buttons stay
+    // disabled until it is ticked. One button per way to pay (server order: card first, then PayPal).
     const buy = (p) => {
       const ms = p.methods?.length ? p.methods : [{ provider: '', method: 'card' }];
-      return `<div class="pay-btns" style="display:flex;flex-direction:column;gap:6px">${ms.map((m, i) => m.method === 'paypal'
-        ? `<button class="btn small${i ? ' ghost' : ''}" data-buy="${esc(p.id)}" data-provider="${esc(m.provider)}" aria-label="Choose ${esc(p.name)}: pay with PayPal">Pay with PayPal ${payLogos('paypal')}</button>`
-        : `<button class="btn small${i ? ' ghost' : ''}" data-buy="${esc(p.id)}" data-provider="${esc(m.provider)}" aria-label="Choose ${esc(p.name)}: pay with card, Apple Pay or Google Pay">Card, Apple Pay, Google Pay</button><span style="display:block">${payLogos('card')}</span>`).join('')}</div>
-        <small class="renew">${money(p.priceCents)} today, then ${money(p.priceCents)} every month until you cancel. Cancel any time in Account.${ms.some((m) => m.method === 'paypal') ? ' With PayPal you approve the monthly payment in PayPal.' : ''}</small>`;
+      const price = '$' + (p.priceCents / 100).toFixed(2);
+      return `<p class="renew-line">${price} today, then ${price} every month until you cancel. Cancel anytime in Account.</p>
+        <label class="consent"><input type="checkbox" data-consent="${esc(p.id)}"> <span>I agree to the <a href="/terms.html" target="_blank" rel="noopener">Terms</a> and that my plan renews monthly until I cancel</span></label>
+        <div class="pay-btns">${ms.map((m, i) => m.method === 'paypal'
+        ? `<button class="btn small${i ? ' ghost' : ''}" data-buy="${esc(p.id)}" data-provider="${esc(m.provider)}" disabled aria-label="Choose ${esc(p.name)}: pay with PayPal">Pay with PayPal ${payLogos('paypal')}</button>`
+        : `<button class="btn small${i ? ' ghost' : ''}" data-buy="${esc(p.id)}" data-provider="${esc(m.provider)}" disabled aria-label="Choose ${esc(p.name)}: pay with card, Apple Pay or Google Pay">Card, Apple Pay, Google Pay</button><span style="display:block">${payLogos('card')}</span>`).join('')}</div>
+        <small class="renew" data-tick-hint="${esc(p.id)}"><span class="tick">Tick the box to continue.</span>${ms.some((m) => m.method === 'paypal') ? ' With PayPal you approve the monthly payment in PayPal.' : ''} 14-day money-back.</small>`;
     };
     return `<div class="plans">${plans.map((p) => `<div class="plan ${p.id === current ? 'cur' : ''}">
       <h3>${esc(p.name)}</h3><div class="price">${money(p.priceCents)}<small>${p.priceCents ? ' / month' : ''}</small></div>
@@ -104,13 +115,32 @@ const Hosted = {
     document.body.appendChild(d); d.showModal();
     d.querySelector('.close').onclick = () => d.close();
     d.addEventListener('close', () => d.remove());
+    const sync = (id) => {
+      const on = !!d.querySelector(`[data-consent="${CSS.escape(id)}"]`)?.checked;
+      $$(`[data-buy="${CSS.escape(id)}"]`, d).forEach((b) => { if (!this.busy) b.disabled = !on; });
+      const h = d.querySelector(`[data-tick-hint="${CSS.escape(id)}"]`);
+      if (h) h.classList.toggle('done', on);
+    };
+    $$('[data-consent]', d).forEach((c) => (c.onchange = () => sync(c.dataset.consent)));
     $$('[data-buy]', d).forEach((b) => (b.onclick = () => this.checkout(b.dataset.buy, b, b.dataset.provider)));
   },
+  busy: false,
   async checkout(planId, btn, provider) {
-    if (btn) { btn.dataset.label ||= btn.innerHTML; btn.disabled = true; btn.textContent = 'Opening checkout…'; }
+    if (this.busy) return; // double-click / second button while one checkout is opening
+    this.busy = true;
+    const all = $$('[data-buy]');
+    all.forEach((b) => (b.disabled = true));
+    if (btn) { btn.dataset.label ||= btn.innerHTML; btn.setAttribute('aria-busy', 'true'); btn.textContent = provider === 'paypal' ? 'Opening PayPal…' : 'Opening checkout…'; }
+    let leaving = false;
     try {
-      const c = await api('/api/billing/checkout', { json: provider ? { planId, provider } : { planId } });
-      if (c.kind === 'redirect') { location.href = c.url; return; }
+      const c = await api('/api/billing/checkout', { json: { planId, ...(provider ? { provider } : {}), consent: true } });
+      if (c.kind === 'redirect') {
+        // Keep the buttons locked while the browser leaves; if the person comes back with Back, pageshow unlocks them.
+        leaving = true;
+        addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); }, { once: true });
+        location.href = c.url;
+        return;
+      }
       if (c.kind === 'paddle-js') {
         await new Promise((res, rej) => { if (window.Paddle) return res(); const s = document.createElement('script'); s.src = 'https://cdn.paddle.com/paddle/v2/paddle.js'; s.onload = res; s.onerror = () => rej(new Error("The payment window didn't load. Check your connection and try again.")); document.head.appendChild(s); });
         if (c.environment === 'sandbox') Paddle.Environment.set('sandbox');
@@ -119,14 +149,39 @@ const Hosted = {
         $('dialog.modal')?.close();
         this.waitForPlan();
       }
-    } catch (e) { toast(e.message, 6000); }
-    finally { if (btn) { btn.disabled = false; btn.innerHTML = btn.dataset.label || 'Choose plan'; } }
+    } catch (e) { toast(e.message, 7000); }
+    finally {
+      if (!leaving) {
+        this.busy = false;
+        if (btn) { btn.removeAttribute('aria-busy'); btn.innerHTML = btn.dataset.label || 'Choose plan'; }
+        // Buttons come back only where the consent box is still ticked.
+        all.forEach((b) => (b.disabled = !b.closest('.plan')?.querySelector('[data-consent]')?.checked));
+      }
+    }
+  },
+  /** Back from PayPal: the server checks the subscription with PayPal (owner, plan, price, status) and switches the plan on. */
+  async confirmReturn(subscriptionId) {
+    const before = this.me;
+    if (subscriptionId) {
+      toast('Confirming your payment…', 8000);
+      try {
+        const r = await api('/api/billing/confirm', { json: { provider: 'paypal', subscriptionId } });
+        if (r.status === 'duplicate') { toast(r.message, 12000); await this.reloadMe(); return this.renderAccount(); }
+        if (r.status === 'active') {
+          const m = await this.reloadMe();
+          toast(`You're on ${m?.plan?.name || 'your new plan'} now. Thank you! A receipt is on its way to your inbox.`, 7000);
+          this.renderAccount(); refresh().catch(() => {});
+          return;
+        }
+      } catch {} // fall back to waiting for PayPal's confirmation
+    }
+    return this.waitForPlan(before);
   },
   /** Access is granted by the payment webhook, so poll until the plan changes. */
-  async waitForPlan() {
+  async waitForPlan(snapshot) {
     // Plan + subscription state: re-buying the same plan after cancelling changes only the subscription part.
     const key = (m) => `${m?.plan?.id}|${m?.subscription?.status}|${m?.subscription?.cancelAtPeriodEnd}`;
-    const before = key(this.me);
+    const before = key(snapshot || this.me);
     toast('Confirming your payment…', 8000);
     for (let i = 0; i < 40; i++) {
       await new Promise((r) => setTimeout(r, 3000));
@@ -137,23 +192,54 @@ const Hosted = {
     toast("Still waiting for the payment confirmation. If you paid, your plan appears here within a few minutes (reload the page). Nothing is charged twice.", 10000);
   },
 
+  /** Cancel with a clear confirm dialog that names the end date. */
+  confirmCancel(name, end) {
+    const d = document.createElement('dialog'); d.className = 'modal confirm-cancel';
+    d.innerHTML = `<button class="link close" aria-label="Close">✕</button><div class="kicker">Cancel plan</div>
+      <h2>Cancel ${esc(name)}?</h2>
+      <p>You won't be charged again.${end ? ` You keep ${esc(name)} until <b>${esc(end)}</b>, then you're on Free.` : ''} Your jobs and settings stay.</p>
+      <div class="btns" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px"><button class="btn" data-keep>Keep my plan</button><button class="btn ghost" data-go>Cancel plan</button></div>`;
+    document.body.appendChild(d); d.showModal();
+    d.addEventListener('close', () => d.remove());
+    d.querySelector('.close').onclick = () => d.close();
+    d.querySelector('[data-keep]').onclick = () => d.close();
+    const go = d.querySelector('[data-go]');
+    go.onclick = async () => {
+      if (go.disabled) return;
+      go.disabled = true; go.textContent = 'Cancelling…';
+      try {
+        await api('/api/billing/cancel', { json: {} });
+        d.close();
+        toast(`Cancelled. No more charges.${end ? ` You keep ${name} until ${end}.` : ''}`, 8000);
+        this.renderAccount();
+      } catch (e) { go.disabled = false; go.textContent = 'Cancel plan'; toast(e.message, 7000); }
+    };
+  },
+
   async renderAccount() {
     const el = $('#account');
     await this.reloadMe();
     const m = this.me, p = m.plan || {}, s = m.subscription || {}, u = m.usage || {};
-    const end = s.currentPeriodEnd ? new Date(s.currentPeriodEnd).toLocaleDateString() : null;
-    const paid = (p.priceCents || 0) > 0;
+    const end = s.currentPeriodEnd ? new Date(s.currentPeriodEnd).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) : null;
+    const disputed = !!s.disputed;
+    const paid = (p.priceCents || 0) > 0 || disputed; // disputed: the plan is paused, but it still exists (and can be cancelled)
+    const status = disputed
+      ? `<b>Paid features are paused</b> while a payment dispute is open. They come back once it's settled. Questions? Write to hello@snidget.online.`
+      : !paid ? 'Free forever, no card needed.'
+      : s.status === 'past_due'
+        ? `${money(p.priceCents)} a month. <b>Your last payment didn't go through.</b> ${s.provider === 'paypal' ? 'PayPal tries again in a few days: check the card or balance in PayPal to keep your plan.' : 'Please update your payment details in the billing page.'}`
+      : `${money(p.priceCents)} a month. ${end ? (s.cancelAtPeriodEnd ? `Ends on ${end}. You won't be charged again.` : `Renews on ${end}.`) : ''}`;
     el.innerHTML = `<div class="head"><div><h1>Account</h1><p>Your plan, your data, your call.</p></div></div>
       <div class="grid2">
         <div class="card">
-          <h2>Plan <span class="plan-badge ${paid ? 'paid' : ''}">${esc(p.name || 'Free')}</span></h2>
-          <p class="hint" style="margin-top:0">${paid ? `${money(p.priceCents)} a month. ` : 'Free forever, no card needed. '}${end ? (s.cancelAtPeriodEnd ? `Ends on ${end}. You won't be charged again.` : `Next charge on ${end}.`) : ''}</p>
+          <h2>Plan <span class="plan-badge ${paid ? 'paid' : ''}">${esc(disputed ? 'Paused' : p.name || 'Free')}</span></h2>
+          <p class="hint" style="margin-top:0">${status}</p>
           ${this.meter('Jobs I read today', u.aiJobs || 0, p.maxAiJobsPerDay)}
           ${this.meter('Runs today', u.runs || 0, p.runsPerDay)}
           <p class="note" style="margin:0 0 8px">Daily limits start fresh tomorrow. <button type="button" class="q" data-hint="Your plan sets how many jobs I can read and how many full searches I can do each day. Good fits you already have are never taken away." aria-label="What are daily limits?">?</button></p>
           ${u.drafts ? this.meter('Drafts today', u.drafts, p.maxDraftsPerDay) : ''}
           <div class="btns" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px">
-            <button class="btn" id="acc-up">${paid ? 'Change plan' : 'See plans'}</button>
+            ${disputed ? '' : `<button class="btn" id="acc-up">${paid ? 'Change plan' : 'See plans'}</button>`}
             ${paid && s.selfCancel ? '<button class="btn ghost" id="acc-cancel">Cancel plan</button>' : ''}
             ${paid ? `<button class="btn ghost" id="acc-portal">${s.provider === 'paypal' ? 'Open PayPal payments' : 'Cancel, pause or manage billing'}</button>` : ''}
           </div>
@@ -180,17 +266,17 @@ const Hosted = {
         <label for="del-confirm">Type <b>DELETE</b> to confirm</label>
         <div style="display:flex;gap:10px;flex-wrap:wrap;max-width:520px"><input type="text" id="del-confirm" autocomplete="off" style="flex:1;min-width:160px"><button class="btn danger" id="acc-del" disabled>Delete everything</button></div>
       </div>`;
-    $('#acc-up').onclick = () => this.upgrade();
+    $('#acc-up') && ($('#acc-up').onclick = () => this.upgrade());
     $('#acc-portal') && ($('#acc-portal').onclick = async () => {
-      try { const r = await api('/api/billing/portal', { json: {} }); window.open(r.url, '_blank', 'noopener'); } catch (e) { toast(e.message); }
+      // Open the tab inside the click (mobile browsers block pop-ups opened after a wait), then point it at the page.
+      const w = window.open('', '_blank');
+      const b = $('#acc-portal'); b.disabled = true;
+      try { const r = await api('/api/billing/portal', { json: {} }); if (w) { w.opener = null; w.location.href = r.url; } else location.href = r.url; }
+      catch (e) { w?.close(); toast(e.message); }
+      finally { b.disabled = false; }
     });
     // PayPal has no billing page of ours: cancel here (stops future charges; the paid month is kept).
-    $('#acc-cancel') && ($('#acc-cancel').onclick = async () => {
-      if (!confirm(`Cancel ${p.name || 'your plan'}? You won't be charged again${end ? ` and keep it until ${end}` : ''}.`)) return;
-      const b = $('#acc-cancel'); b.disabled = true;
-      try { await api('/api/billing/cancel', { json: {} }); toast(`Cancelled. No more charges${end ? `. You keep ${p.name || 'your plan'} until ${end}` : ''}.`, 7000); this.renderAccount(); }
-      catch (e) { b.disabled = false; toast(e.message, 7000); }
-    });
+    $('#acc-cancel') && ($('#acc-cancel').onclick = () => this.confirmCancel(p.name || 'your plan', end));
     $('#acc-out').onclick = async () => { try { await api('/api/auth/logout', { json: {} }); } catch {} location.href = '/login'; };
     $('#acc-export').onclick = async () => {
       try {

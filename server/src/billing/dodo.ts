@@ -139,6 +139,13 @@ export const dodoProvider: BillingProvider = {
     return { kind: 'redirect', url: j.checkout_url };
   },
 
+  precheck(req) {
+    const g = (n: string) => { const v = req.headers[n]; return String((Array.isArray(v) ? v[0] : v) ?? ''); };
+    if (!g('webhook-id') || !g('webhook-timestamp') || !g('webhook-signature')) return 'missing webhook-id / webhook-timestamp / webhook-signature';
+    if (g('webhook-signature').length > 4096 || g('webhook-id').length > 200) return 'oversized signature header';
+    return null;
+  },
+
   async verifyAndParseWebhook(ctx, req, raw): Promise<WebhookParse> {
     const g = (n: string) => { const v = req.headers[n]; return Array.isArray(v) ? v[0] : v; };
     const id = g('webhook-id');
