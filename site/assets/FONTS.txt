@@ -1,0 +1,10 @@
+Fonts used on snidget.online
+
+Bricolage Grotesque (bricolage.woff2) - SIL Open Font License 1.1, see bricolage-OFL.txt.
+  Source: @fontsource-variable/bricolage-grotesque (latin, wght 200-800, wdth 75-100).
+
+Satoshi (Satoshi-Variable.woff2) - ITF Free Font License (FFL) by Indian Type Foundry / Fontshare.
+  Shipped exactly as downloaded from fontshare.com (not subset, not converted, not modified).
+  License: https://www.fontshare.com/licenses/itf-ffl
+
+Space Mono (space-mono-400/700.woff2) - SIL Open Font License 1.1, see space-mono-OFL.txt. Source: @fontsource/space-mono (latin).

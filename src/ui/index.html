@@ -9,7 +9,7 @@
 <!-- Written by script (not plain tags) so the browser never fetches the files from the wrong folder first. -->
 <script src="/app/ui/a.js" defer></script>
 <script>window.UI_BASE = /^\/app(\/|$)/.test(location.pathname) ? '/app/' : '/';
-document.write('<base href="' + UI_BASE + '"><link rel="stylesheet" href="' + UI_BASE + 'ui/tokens.css?v=20261127b"><link rel="stylesheet" href="' + UI_BASE + 'ui/app.css?v=20261127b">');
+document.write('<base href="' + UI_BASE + '"><link rel="stylesheet" href="' + UI_BASE + 'ui/tokens.css?v=20261128a"><link rel="stylesheet" href="' + UI_BASE + 'ui/app.css?v=20261128a">');
 try { var t = localStorage.getItem('scoutly.theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
 <link rel="icon" href="/favicon.svg?v=3" type="image/svg+xml">
 </head>
@@ -42,7 +42,7 @@ try { var t = localStorage.getItem('scoutly.theme'); if (t) document.documentEle
 <div id="onb-view" class="onb" hidden>
   <div class="main">
     <div class="top">
-      <a class="logo" href="./"><i class="orb" id="onb-orb"></i><span class="name">Snidget</span></a>
+      <a class="logo" href="./"><i class="orb" id="onb-orb"></i><span class="wm-img" role="img" aria-label="Snidget"></span></a>
       <button class="link" id="onb-skip" type="button">Skip setup, show me the app</button>
     </div>
     <div class="bar" aria-hidden="true"><span id="onb-bar"></span></div>
@@ -66,7 +66,7 @@ try { var t = localStorage.getItem('scoutly.theme'); if (t) document.documentEle
 <!-- ============ THE APP ============ -->
 <div id="app-view" class="app" hidden>
   <header class="side">
-    <a class="logo" href="./" aria-label="Snidget home"><i class="orb" id="orb"></i><span class="name">Snidget</span></a>
+    <a class="logo" href="./" aria-label="Snidget home"><i class="orb" id="orb"></i><span class="wm-img" role="img" aria-label="Snidget"></span></a>
     <nav class="tabs" aria-label="Sections">
       <button data-tab="home" class="on"><svg><use href="#i-home"/></svg>Home</button>
       <button data-tab="jobs"><svg><use href="#i-jobs"/></svg>Jobs <span class="count" id="nav-count" hidden></span></button>
@@ -295,7 +295,7 @@ try { var t = localStorage.getItem('scoutly.theme'); if (t) document.documentEle
 
 <div id="toast" role="status" aria-live="polite"></div>
 <script>window.TOKEN = '__TOKEN__';</script>
-<script>['compose', 'app', 'onboarding', 'hosted', 'flight'].forEach(function (n) { document.write('<script src="' + UI_BASE + 'ui/' + n + '.js"><\/script>'); });</script>
+<script>['compose', 'app', 'onboarding', 'hosted', 'flight'].forEach(function (n) { document.write('<script src="' + UI_BASE + 'ui/' + n + '.js?v=20261128a"><\/script>'); });</script>
 <script>boot();</script>
 </body>
 </html>

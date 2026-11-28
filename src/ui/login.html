@@ -7,11 +7,11 @@
 <meta name="color-scheme" content="dark light">
 <link rel="icon" href="/favicon.svg?v=3" type="image/svg+xml">
 <script>try { var t = localStorage.getItem('scoutly.theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
-<link rel="stylesheet" href="/app/ui/tokens.css?v=20261127b"><link rel="stylesheet" href="/app/ui/app.css">
+<link rel="stylesheet" href="/app/ui/tokens.css?v=20261128a"><link rel="stylesheet" href="/app/ui/app.css?v=20261128a">
 <style>
   .auth{min-height:100vh;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
   .auth .art{position:relative;overflow:hidden;background:radial-gradient(70% 60% at 45% 40%,var(--c1-soft),transparent 75%),var(--bg2);border-right:1px solid var(--line);display:flex;flex-direction:column;justify-content:center;padding:48px clamp(24px,5vw,72px);gap:28px}
-  .auth .art h1{font-size:clamp(2rem,3.6vw,3.2rem);font-weight:800;max-width:560px;letter-spacing:-.03em;line-height:1.04;margin:0;text-wrap:balance}
+  .auth .art h1{font-size:clamp(2.6rem,4.6vw,4.4rem);font-weight:800;font-stretch:78%;max-width:620px;letter-spacing:-.025em;line-height:.92;margin:0}
   .auth .art [data-flight]{height:clamp(180px,30vh,300px);max-width:620px;margin:0 -8px;border-radius:var(--r3)}
   .auth .art ul{list-style:none;padding:0;margin:22px 0 0;display:grid;gap:10px;color:var(--mut);font-size:.92rem}
   .auth .art li{display:flex;gap:12px;align-items:center}
@@ -35,8 +35,8 @@
 <div class="auth">
   <div class="art">
     <div>
-      <div class="kicker">Your AI job agent</div>
-      <h1>About 2,700 job sites. One short list made for you.</h1>
+      <div class="kicker">Live · your AI job scout</div>
+      <h1>About 2,700 job sites.<br><span class="mark">One short list.</span></h1>
       <ul>
         <li>Every job comes with the reason it fits</li>
         <li>Nothing is ever sent without your OK</li>
@@ -47,7 +47,7 @@
   </div>
   <div class="form">
     <div class="box" id="box">
-      <a class="logo" href="/"><i class="orb"></i><span>Snidget</span></a>
+      <a class="logo" href="/"><img class="wm-img wm-dark" src="/app/ui/assets/wordmark.svg?v=1" alt="Snidget" width="108" height="44"><img class="wm-img wm-light" src="/app/ui/assets/wordmark-light.svg?v=1" alt="" width="108" height="44"></a>
       <div id="step-email">
         <h2>Sign in or create your account</h2>
         <p class="mut" style="margin-top:0">No password to remember. I'll email you a sign-in link.</p>
@@ -72,7 +72,7 @@
   </div>
 </div>
 <div id="toast" role="status"></div>
-<script src="/app/ui/flight.js"></script>
+<script src="/app/ui/flight.js?v=20261128a"></script>
 <script>
 const $ = (s) => document.querySelector(s);
 const next = new URLSearchParams(location.search).get('next');

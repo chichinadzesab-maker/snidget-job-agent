@@ -467,3 +467,44 @@ main:focus{outline:none}
 @keyframes trace{from{background-position:110% 0;opacity:1}to{background-position:-10% 0;opacity:.9}}
 @media (max-width:760px){.hero .pic.sky-host{min-height:200px}.sky-hud{top:10px;right:10px}}
 @media (prefers-reduced-motion:reduce){.job .trace{animation:none;display:none}.sky-hud{transition:none}}
+
+/* ---------- Cheeky Scout (brand B × night flight): condensed headlines, marker on one phrase, chunky buttons,
+   the scout's "Why it fits" bubble, Space Mono labels, the wordmark. Same tokens as the landing. */
+h1,h2{font-stretch:80%;font-weight:800;letter-spacing:-.02em}
+h3{font-weight:750}
+.hero h1{font-size:clamp(2.2rem,4vw,3.3rem);line-height:.95;letter-spacing:-.02em}
+.mark-name,.mark{position:relative;display:inline-block;color:var(--onMarker);z-index:0;padding:0 .08em;margin-left:.12em}
+.mark-name::before,.mark::before{content:"";position:absolute;z-index:-1;left:-.04em;right:-.06em;top:.08em;bottom:0;background:var(--marker2);transform:rotate(-1.5deg);
+  clip-path:polygon(0 8%,4% 0,97% 4%,100% 0,99% 92%,96% 100%,2% 96%,0 100%)}
+.mark{margin-left:-.04em}
+.mark::before{background:var(--marker)}
+.kicker{font:400 .7rem/1.4 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:#a99cff}
+:root[data-theme=light] .kicker{color:var(--c1)}
+.btn{background:var(--cta);color:var(--onCta);font-weight:700;border-radius:12px;box-shadow:3px 4px 0 var(--cta-shadow);transition:transform var(--t1) var(--ease),box-shadow var(--t1) var(--ease),background var(--t2)}
+.btn:hover{background:var(--cta-hi);color:var(--onCta);transform:translate(-1px,-1px);box-shadow:4px 5px 0 var(--cta-shadow)}
+.btn:active{transform:translate(2px,3px);box-shadow:1px 1px 0 var(--cta-shadow)}
+.btn.ghost,.btn.danger{box-shadow:var(--hi),0 0 0 1px var(--line2)}
+.btn.ghost:hover{box-shadow:var(--hi),0 0 0 1px var(--line3);transform:none}
+.btn.danger{box-shadow:0 0 0 1px color-mix(in srgb,var(--bad) 45%,transparent)}
+.btn.big{height:48px;padding:0 24px;font-size:1rem}
+.stat b,.hunt .counter b,.plan .price{font-stretch:78%;font-weight:800;letter-spacing:-.01em}
+.stat b{font-size:1.9rem}
+.job .title{font-stretch:82%;font-weight:800;font-size:1.25rem;letter-spacing:-.01em}
+/* Why it fits = the scout talking */
+.why{position:relative;margin:12px 0 6px 40px;padding:10px 14px;border:0;border-radius:14px;background:var(--bubble);color:var(--onBubble);font-size:.93rem;line-height:1.45}
+.why::before{content:"";position:absolute;left:-40px;top:2px;width:30px;height:30px;background:url(assets/snidget-mark.svg) center/contain no-repeat}
+.why::after{content:"";position:absolute;left:-5px;top:12px;width:11px;height:11px;background:var(--bubble);transform:rotate(45deg);border-radius:2px}
+.why b{display:block;color:#6d4cff;font-size:.78rem;font-weight:700;letter-spacing:.02em}
+:root[data-theme=light] .why{box-shadow:0 0 0 1px var(--line2)}
+:root[data-theme=light] .why::after{box-shadow:-1px 1px 0 var(--line2)}
+/* wordmark (the scout is the i-dot) */
+.logo .wm-img{height:34px;width:auto;display:block}
+.logo span.wm-img{width:84px;height:34px;background:url(assets/wordmark.svg?v=1) left center/contain no-repeat}
+:root[data-theme=light] .logo span.wm-img{background-image:url(assets/wordmark-light.svg?v=1)}
+@media (prefers-color-scheme:light){:root.auto-theme:not([data-theme=dark]) .logo span.wm-img{background-image:url(assets/wordmark-light.svg?v=1)}}
+.logo .orb{display:none}
+.wm-light{display:none!important}
+:root[data-theme=light] .wm-dark{display:none!important}
+:root[data-theme=light] .wm-light{display:block!important}
+@media (prefers-color-scheme:light){:root.auto-theme:not([data-theme=dark]) .wm-dark{display:none!important}:root.auto-theme:not([data-theme=dark]) .wm-light{display:block!important}}
+.run h2{font-family:var(--sans);font-stretch:100%;font-weight:700;letter-spacing:-.01em;font-size:1rem}

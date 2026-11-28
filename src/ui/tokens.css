@@ -1,13 +1,16 @@
-/* Brand fonts (self-hosted, SIL OFL; licenses: /assets/fonts-license.txt): Sora for text and headlines, Geist Mono for small labels. */
-@font-face{font-family:"Sora";src:url("/assets/sora.woff2") format("woff2");font-weight:100 800;font-style:normal;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
-@font-face{font-family:"Sora";src:url("/assets/sora-ext.woff2") format("woff2");font-weight:100 800;font-style:normal;font-display:swap;unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+/* Brand fonts (self-hosted). Headlines: Bricolage Grotesque (SIL OFL). Text: Satoshi (ITF FFL, official file, unmodified).
+   Labels: Geist Mono (OFL). Licenses: /assets/FONTS.txt, /assets/fonts-license.txt */
+@font-face{font-family:"Bricolage Grotesque";src:url("/assets/bricolage.woff2") format("woff2");font-weight:200 800;font-stretch:75% 100%;font-style:normal;font-display:swap}
+@font-face{font-family:"Space Mono";src:url("/assets/space-mono-400.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:"Space Mono";src:url("/assets/space-mono-700.woff2") format("woff2");font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:"Satoshi";src:url("/assets/Satoshi-Variable.woff2") format("woff2");font-weight:300 900;font-style:normal;font-display:swap}
 @font-face{font-family:"Geist Mono";src:url("/assets/geist-mono.woff2") format("woff2");font-weight:100 900;font-style:normal;font-display:swap}
 /* Snidget design tokens: ONE source for the app (/app/ui/tokens.css), the login page and every site page.
    Dark is the default. Light: [data-theme=light] (app toggle), or the OS setting on pages with <html class="auto-theme">.
    Direction + rationale: design/DESIGN-DIRECTION.md */
 :root{
   /* ink: page → raised surfaces */
-  --bg:#08090e;--bg2:#0c0d14;--card:#11131c;--card2:#151823;--raise:#1a1d2a;
+  --bg:#0a0a17;--bg2:#0d0d1d;--card:#13132a;--card2:#17172f;--raise:#1d1d38;
   --line:rgba(160,170,230,.10);--line2:rgba(160,170,230,.17);--line3:rgba(160,170,230,.26);
   --hi:inset 0 1px 0 rgba(255,255,255,.045);
   --text:#eceef8;--mut:#9aa0bd;--faint:#7d82a3;
@@ -20,10 +23,14 @@
   --shadow:0 1px 2px rgba(0,0,0,.3);
   --shadow2:0 24px 60px -12px rgba(0,0,0,.6),0 0 0 1px rgba(160,170,230,.12);
   --glow1:rgba(124,92,255,.10);--glow2:rgba(34,211,238,.06);
+  /* Cheeky Scout: marker swipes, chunky offset-shadow buttons, speech bubbles */
+  --amber:#fbbf24;--marker:#22d3ee;--marker2:#fbbf24;--onMarker:#07080d;
+  --cta:#22d3ee;--cta-hi:#5fe3f5;--onCta:#07080d;--cta-shadow:#7c5cff;
+  --bubble:#f4f4fb;--onBubble:#11122a;
   /* type */
-  --sans:"Sora",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
-  --display:"Sora",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
-  --mono:"Geist Mono",ui-monospace,"Cascadia Code","SF Mono",Menlo,Consolas,monospace;
+  --sans:"Satoshi",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --display:"Bricolage Grotesque",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:"Space Mono","Geist Mono",ui-monospace,"Cascadia Code","SF Mono",Menlo,Consolas,monospace;
   /* shape + motion */
   --r1:6px;--r2:10px;--r3:14px;--r4:20px;--r:14px;
   --ease:cubic-bezier(.2,.8,.2,1);--t1:.12s;--t2:.2s;--t3:.32s;
@@ -41,6 +48,7 @@
   --shadow:0 1px 2px rgba(20,24,60,.06);
   --shadow2:0 24px 60px -16px rgba(20,24,60,.25),0 0 0 1px rgba(20,24,60,.08);
   --glow1:rgba(124,92,255,.07);--glow2:rgba(34,211,238,.05);
+    --cta:#5b3fe0;--cta-hi:#6a4ff0;--onCta:#fff;--cta-shadow:#0e7490;--bubble:#ffffff;--onBubble:#11122a;
   color-scheme:light;
 }
 @media (prefers-color-scheme:light){
@@ -56,6 +64,7 @@
     --shadow:0 1px 2px rgba(20,24,60,.06);
     --shadow2:0 24px 60px -16px rgba(20,24,60,.25),0 0 0 1px rgba(20,24,60,.08);
     --glow1:rgba(124,92,255,.07);--glow2:rgba(34,211,238,.05);
+    --cta:#5b3fe0;--cta-hi:#6a4ff0;--onCta:#fff;--cta-shadow:#0e7490;--bubble:#ffffff;--onBubble:#11122a;
     color-scheme:light;
   }
 }

@@ -143,7 +143,8 @@ function greeting() {
 }
 function renderHome() {
   const n = firstName(), T = S.totals;
-  $('#hello').textContent = `${greeting()}${n ? ', ' + n : ''}.`;
+  const hello = $('#hello'); hello.textContent = greeting() + (n ? ', ' : '.');
+  if (n) { const m = document.createElement('span'); m.className = 'mark-name'; m.textContent = n + '.'; hello.appendChild(m); }
   $('#hello-sub').textContent = !S.lastRun
     ? "I search about 2,700 job sites, read every posting, and keep only the ones that fit you. Press the button and I'll go hunting."
     : T.fits ? `You have ${T.fits} good fit${T.fits === 1 ? '' : 's'} and ${T.maybes} maybe${T.maybes === 1 ? '' : 's'} waiting. Want me to look for more?`

@@ -51,6 +51,22 @@ export interface Config {
     prices: Record<string, string>; // Paddle price id -> plan id
     pastDueGraceDays: number;
   };
+  /** BILLING_PROVIDERS="paypal,dodo,paddle": the order is the order shown at checkout. Each one is only used when its keys are set. */
+  billing: { providers: Array<'paypal' | 'dodo' | 'paddle'> };
+  paypal: {
+    environment: 'sandbox' | 'live';
+    clientId: string;
+    clientSecret: string;
+    webhookId: string; // the id PayPal shows for our webhook (needed to verify each event)
+    plans: Record<string, string>; // PayPal billing plan id (P-...) -> plan id
+  };
+  dodo: {
+    environment: 'test' | 'live';
+    apiKey: string;
+    webhookSecrets: string[]; // whsec_... (more than one during rotation)
+    toleranceSec: number;
+    products: Record<string, string>; // Dodo product id (pdt_...) -> plan id
+  };
   worker: {
     tickMs: number;
     claimLimit: number;
@@ -107,9 +123,10 @@ function parseKeys(env: NodeJS.ProcessEnv): { keys: Map<number, Buffer>; version
   return { keys, version };
 }
 
-function parsePrices(env: NodeJS.ProcessEnv): Record<string, string> {
+/** PREFIX_BASIC / PREFIX_PRO = comma separated provider ids -> { id: plan }. */
+function parsePrices(env: NodeJS.ProcessEnv, prefix = 'PADDLE_PRICE_IDS'): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const [plan, v] of [['basic', env.PADDLE_PRICE_IDS_BASIC], ['pro', env.PADDLE_PRICE_IDS_PRO]] as const) {
+  for (const [plan, v] of [['basic', env[`${prefix}_BASIC`]], ['pro', env[`${prefix}_PRO`]]] as const) {
     for (const id of (v ?? '').split(',').map((s) => s.trim()).filter(Boolean)) out[id] = plan;
   }
   return out;
@@ -168,6 +185,24 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, mode: Mode = 'p
       toleranceSec: int(env.PADDLE_WEBHOOK_TOLERANCE_SEC, 5),
       prices: parsePrices(env),
       pastDueGraceDays: int(env.PAST_DUE_GRACE_DAYS, 7),
+    },
+    billing: {
+      providers: [...new Set((env.BILLING_PROVIDERS || 'paypal,dodo,paddle').split(',').map((s) => s.trim().toLowerCase())
+        .filter((s): s is 'paypal' | 'dodo' | 'paddle' => s === 'paypal' || s === 'dodo' || s === 'paddle'))],
+    },
+    paypal: {
+      environment: env.PAYPAL_ENV === 'live' ? 'live' : 'sandbox',
+      clientId: env.PAYPAL_CLIENT_ID ?? '',
+      clientSecret: env.PAYPAL_CLIENT_SECRET ?? '',
+      webhookId: env.PAYPAL_WEBHOOK_ID ?? '',
+      plans: parsePrices(env, 'PAYPAL_PLAN_IDS'),
+    },
+    dodo: {
+      environment: env.DODO_ENV === 'live' ? 'live' : 'test',
+      apiKey: env.DODO_API_KEY ?? '',
+      webhookSecrets: (env.DODO_WEBHOOK_SECRET ?? '').split(',').map((s) => s.trim()).filter(Boolean),
+      toleranceSec: int(env.DODO_WEBHOOK_TOLERANCE_SEC, 300),
+      products: parsePrices(env, 'DODO_PRODUCT_IDS'),
     },
     worker: {
       tickMs: int(env.WORKER_TICK_MS, 60_000),
@@ -231,6 +266,11 @@ export function checkProduction(cfg: Config) {
     const wantLive = p.environment === 'production';
     if (liveKey !== wantLive || liveTok !== wantLive) missing.push(`PADDLE_API_KEY / PADDLE_CLIENT_TOKEN do not match PADDLE_ENV=${p.environment}`);
   }
+  // Half-configured payment providers stay switched off silently otherwise (checkout works, webhooks never verify).
+  const pp = cfg.paypal, pv = [pp.clientId, pp.clientSecret, pp.webhookId, Object.keys(pp.plans).length ? 'x' : ''];
+  if (pv.some(Boolean) && !pv.every(Boolean)) missing.push('PAYPAL_CLIENT_ID / PAYPAL_CLIENT_SECRET / PAYPAL_WEBHOOK_ID / PAYPAL_PLAN_IDS_BASIC or _PRO (set all of them, or none)');
+  const dd = cfg.dodo, dv = [dd.apiKey, dd.webhookSecrets.length ? 'x' : '', Object.keys(dd.products).length ? 'x' : ''];
+  if (dv.some(Boolean) && !dv.every(Boolean)) missing.push('DODO_API_KEY / DODO_WEBHOOK_SECRET / DODO_PRODUCT_IDS_BASIC or _PRO (set all of them, or none)');
   if (cfg.email.provider === 'resend' && !/@/.test(cfg.email.from)) missing.push('EMAIL_FROM (needed because RESEND_API_KEY is set)');
   // Emails are service emails only (sign-in links, the user's own job matches, no ads or offers): CAN-SPAM's postal
   // address rule is for commercial emails. Before sending ANY marketing email, set MAIL_POSTAL_ADDRESS (footer shows it).
