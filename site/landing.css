@@ -2,15 +2,17 @@
    Tokens + fonts: /app/ui/tokens.css (Bricolage Grotesque, Satoshi, Geist Mono). Motion: /landing.js.
    html.cine = the scroll-driven version (desktop, motion on). Without it every scene is a calm static layout. */
 *{box-sizing:border-box}
-html{scroll-behavior:smooth;scroll-padding-top:84px;background:var(--bg)}
-body{margin:0;background:var(--bg);color:var(--text);font:17px/1.6 var(--sans);-webkit-font-smoothing:antialiased;overflow-x:hidden}
+/* overflow-x on the root (never on body: that would make body a scroller and break the pinned scenes). Safety net only:
+   nothing on the page is wider than the screen; `clip` (not hidden) where supported, so no scroll container at all. */
+html{scroll-behavior:smooth;scroll-padding-top:84px;background:var(--bg);overflow-x:hidden;overflow-x:clip;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.6 var(--sans);-webkit-font-smoothing:antialiased}
 a{color:var(--c2);text-underline-offset:3px;text-decoration-thickness:1px}a:hover{color:var(--text)}
 ::selection{background:rgba(34,211,238,.35)}
 :focus-visible{outline:2px solid var(--c2);outline-offset:3px;border-radius:8px}
 .mono{font-family:var(--mono);font-size:12px;letter-spacing:.04em;font-variant-numeric:tabular-nums}
 .mut{color:var(--mut)}.dim{color:#5f5f88}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-#sky{position:fixed;inset:0;width:100vw;height:100vh;display:block;z-index:0}
+#sky{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:0}
 #veil{position:fixed;inset:0;z-index:1;pointer-events:none;background:radial-gradient(120% 90% at 50% 40%,rgba(10,10,23,.55),rgba(10,10,23,.94));opacity:0}
 main,.foot{position:relative;z-index:2}
 main section,main .flow{pointer-events:none}
@@ -18,7 +20,7 @@ main section *{pointer-events:auto}
 .catch:empty{pointer-events:none}
 
 /* type: condensed heavy headlines, one marker swipe per screen */
-h1,.h2,h3{font-family:var(--display);font-stretch:78%;font-weight:800;letter-spacing:-.025em;margin:0}
+h1,.h2,h3{font-family:var(--display);font-stretch:78%;font-weight:800;letter-spacing:-.025em;margin:0;overflow-wrap:break-word}
 h1{font-size:clamp(60px,9.4vw,152px);line-height:.86}
 h1 .h1a{display:block}
 .h2{font-size:clamp(48px,6.6vw,108px);line-height:.88}
@@ -73,7 +75,9 @@ h1 .h1a{display:block}
 
 /* hero */
 .hero{position:relative;min-height:100vh;display:flex;align-items:center;padding:120px clamp(16px,6vw,96px) 80px;max-width:1440px;margin:0 auto}
-.hero::before{content:"";position:absolute;inset:0 -50vw;z-index:-1;pointer-events:none;background:linear-gradient(90deg,rgba(10,10,23,.82),rgba(10,10,23,.5) 42%,rgba(10,10,23,0) 62%)}
+/* The left shade reaches the window edges when the window is wider than the hero (>1440px) and never goes past them.
+   It was `inset:0 -50vw`: 50vw past the right edge, so phones laid the page out 1.5x wider than the screen and zoomed out. */
+.hero::before{content:"";position:absolute;top:0;bottom:0;left:min(0px,calc(720px - 50vw));right:min(0px,calc(720px - 50vw));z-index:-1;pointer-events:none;background:linear-gradient(90deg,rgba(10,10,23,.82),rgba(10,10,23,.5) 42%,rgba(10,10,23,0) 62%)}
 .hero-copy{max-width:760px;position:relative;z-index:2}
 .kicker{display:flex;align-items:center;gap:10px;color:#a99cff;text-transform:uppercase;letter-spacing:.12em;margin:0 0 24px}
 .kicker .dot{width:7px;height:7px;box-shadow:0 0 0 4px rgba(52,211,153,.16)}
@@ -89,6 +93,8 @@ h1 .h1a{display:block}
 .ask select option{background:#13132a;color:var(--text)}
 .ask .btn{box-shadow:3px 4px 0 var(--cta-shadow)}
 .telemetry{display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:var(--mut);margin:24px 0 0;font-size:16px}
+.telemetry{transition:opacity .4s}
+.telemetry.wait{visibility:hidden;opacity:0} /* space kept (no layout shift); shown once real numbers or the fallback arrive */
 .telemetry b{font:800 26px/1 var(--display);font-stretch:80%;color:#fff;font-variant-numeric:tabular-nums}
 .dot{width:10px;height:10px;border-radius:50%;background:var(--c3);box-shadow:0 0 0 5px rgba(52,211,153,.16);animation:live 2.4s ease-in-out infinite;flex:none}
 @keyframes live{50%{box-shadow:0 0 0 8px rgba(52,211,153,.04)}}
@@ -255,6 +261,30 @@ body.dragging .drop-hint{opacity:1}
   .beats li{grid-template-columns:1fr;gap:6px}
   .route{display:none}
   .how,.pricing,.faq,.closing{padding-top:14vh}
+  /* phones + tablets: fluid type that always fits the width, tap targets of at least 44px */
+  .hero{min-height:100svh;padding-top:max(36svh,230px)}
+  h1{font-size:clamp(44px,15.5vw,104px)}
+  .h2{font-size:clamp(38px,10.5vw,84px)}
+  .telemetry{font-size:15px;gap:8px}
+  .telemetry b{font-size:22px}
+  .h2.big{font-size:clamp(52px,17vw,128px)}
+  .lede{font-size:clamp(17px,4.6vw,21px)}
+  .signin{display:inline-flex;align-items:center;min-height:44px;padding:0 6px}
+  .btn{max-width:100%}
+  .btn.sm{min-height:44px}
+  .btn.big{white-space:normal;text-align:center;line-height:1.25}
+  .again,.chips button{min-height:44px}
+  .foot nav a{display:inline-flex;align-items:center;min-height:44px}
+  .tele b{font-size:clamp(34px,10vw,64px)}
+  .price{padding:28px 22px}
+  .price .amt{font-size:clamp(56px,16vw,72px)}
+  .s2{right:16px}
+}
+@media (max-width:380px){
+  .nav-in{gap:12px}
+  .wordmark img{height:38px}
+  .btn.sm{padding:11px 13px}
+  .tele{gap:16px}
 }
 /* still mode: prefers-reduced-motion or "Pause motion" */
 .still .dot{animation:none}

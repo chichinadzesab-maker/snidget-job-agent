@@ -59,7 +59,11 @@
   var mq = matchMedia('(prefers-reduced-motion: reduce)'), motionBtn = $('#motion');
   var paused = false; try { paused = localStorage.getItem('sn-motion') === 'off'; } catch (e) { /* private mode */ }
   var still = mq.matches || paused;
-  var W = innerWidth, H = innerHeight, small = W < 900;
+  // small = phones, tablets in portrait and short landscape phones: static scenes (pinned 100vh stages would clip there)
+  var isSmall = function () { return innerWidth < 900 || innerHeight < 560; };
+  var W = innerWidth, H = innerHeight, small = isSmall();
+  // low-power devices (few cores / little memory) or phones get fewer stars and particles: smooth scrolling first
+  var lowPower = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4;
   var cine = false;
   function setMode() {
     var c = !still && !small;
@@ -80,12 +84,12 @@
   var cv = $('#sky'), gl = null;
   try { gl = cv.getContext('webgl', { antialias: false, alpha: false, powerPreference: 'high-performance' }); } catch (e) { gl = null; }
   if (!gl) cv.style.display = 'none';
-  var PR = Math.min(window.devicePixelRatio || 1, 1.5);
+  var PR = Math.min(window.devicePixelRatio || 1, small || lowPower ? 1.25 : 1.5);
   function shader(type, src) { var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; }
   function program(vs, fs) { var p = gl.createProgram(); gl.attachShader(p, shader(gl.VERTEX_SHADER, vs)); gl.attachShader(p, shader(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p); return p; }
 
   // 1) the sky: ~2,700 job sites as stars in a slow spiral, real 3D
-  var NS = small ? 1600 : 2700, spos = new Float32Array(NS * 3), sattr = new Float32Array(NS * 3);
+  var NS = small ? (lowPower ? 1000 : 1400) : lowPower ? 1800 : 2700, spos = new Float32Array(NS * 3), sattr = new Float32Array(NS * 3);
   for (var i = 0; i < NS; i++) {
     var arm = i % 3, r = 3 + Math.pow(rnd(), 0.75) * 46;
     var a = arm * Math.PI * 2 / 3 + r * 0.16 + gauss() * (0.22 + 6 / (r + 4));
@@ -93,7 +97,7 @@
     sattr[i * 3] = 0.7 + Math.pow(rnd(), 3) * 2.6; sattr[i * 3 + 1] = rnd(); sattr[i * 3 + 2] = clamp(r / 42 + gauss() * 0.25, 0, 0.999) + (rnd() < 0.12 ? 2 : 0);
   }
   var sProg, sLoc = {}, pProg, pLoc = {}, sBuf, aBuf, pBuf;
-  var NP = small ? 1500 : 3000, NT = 120, PST = 5;
+  var NP = small ? (lowPower ? 800 : 1200) : lowPower ? 1800 : 3000, NT = small ? 80 : 120, PST = 5;
   var pdata = new Float32Array((NP + NT) * PST), pvel = new Float32Array(NP * 2), ptgt = new Float32Array(NP * 2), palpha = new Float32Array(NP), pper = new Float32Array(NP);
   for (i = 0; i < NP; i++) { pdata[i * PST] = rnd() * W; pdata[i * PST + 1] = rnd() * H; pdata[i * PST + 3] = rnd(); pper[i] = rnd(); }
   if (gl) {
@@ -276,12 +280,29 @@
   }
 
   // ---------- live numbers (/api/public/stats); the page keeps its static text if this fails
-  var stats = null;
-  fetch('/api/public/stats', { headers: { Accept: 'application/json' } }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
-    if (!d) return; stats = d;
-    $$('[data-stat]').forEach(function (b) { var v = d[b.getAttribute('data-stat')]; if (typeof v === 'number') countUp(b, v); });
+  // The hero line stays hidden (its space kept) until real numbers arrive; on failure or a slow network (8 s)
+  // it shows a plain fact instead of "…" placeholders.
+  var stats = null, tel = $('.telemetry'), telDone = false;
+  tel.classList.add('wait');
+  function telFallback() {
+    if (telDone) return; telDone = true;
+    tel.textContent = ''; var dt2 = el('span', 'dot'); dt2.setAttribute('aria-hidden', 'true'); tel.appendChild(dt2);
+    tel.appendChild(document.createTextNode('Checking about ')); tel.appendChild(el('b', null, '2,700')); tel.appendChild(document.createTextNode(' job sites every day'));
+    tel.classList.remove('wait');
+  }
+  var telTimer = setTimeout(telFallback, 8000);
+  var sctl = window.AbortController ? new AbortController() : null;
+  fetch('/api/public/stats', { headers: { Accept: 'application/json' }, signal: sctl ? sctl.signal : undefined }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+    clearTimeout(telTimer);
+    if (!d) { telFallback(); return; } stats = d;
+    var okN = function (v) { return typeof v === 'number' && v > 0; };
+    if (!telDone && okN(d.jobsCheckedToday) && okN(d.companiesHiring)) {
+      telDone = true; tel.classList.remove('wait');
+      $$('[data-stat]').forEach(function (b) { var v = d[b.getAttribute('data-stat')]; if (typeof v === 'number') countUp(b, v); });
+    } else telFallback();
     $$('[data-count-stat]').forEach(function (b) { var v = d[b.getAttribute('data-count-stat')]; if (typeof v === 'number') { b.setAttribute('data-count', v); if (!cine) b.textContent = nf.format(v); } });
-  }).catch(function () { /* keep defaults */ });
+  }).catch(function () { clearTimeout(telTimer); telFallback(); });
+  setTimeout(function () { if (sctl && !stats) sctl.abort(); }, 15000);
   $$('[data-count-stat]').forEach(function (b) { b.textContent = '—'; });
 
   // ---------- the speech bubble: the scout talks (one line at a time, never while racing)
@@ -590,17 +611,21 @@
   addEventListener('scroll', function () { if (still && gl && !sq) { sq = requestAnimationFrame(function () { sq = 0; snapParticles(); renderOnce(); }); } }, { passive: true });
   function layoutAll() { setTimeout(buildRoute, 50); }
   function resize() {
-    W = innerWidth; H = innerHeight; small = W < 900; cache = {};
+    // phones fire resize when the address bar slides; skip the costly re-layout when only the height moved a little
+    var sameW = innerWidth === W, dH = Math.abs(innerHeight - H);
+    W = innerWidth; H = innerHeight; small = isSmall();
     if (gl) { cv.width = Math.round(W * PR); cv.height = Math.round(H * PR); }
+    if (sameW && dH < 160 && booted) { setMode(); camera(0, 0); if (still) { snapParticles(); renderOnce(); } return; }
+    cache = {};
     setMode(); camera(0, 0); buildRoute();
     if (!results || !outlineOn) setWord(typed || EXAMPLES[exI % EXAMPLES.length]);
     if (still) { resetSceneStyles(); snapParticles(); renderOnce(); placeStillScout(); }
   }
-  var rz = 0; addEventListener('resize', function () { clearTimeout(rz); rz = setTimeout(resize, 150); });
+  var booted = false, rz = 0; addEventListener('resize', function () { clearTimeout(rz); rz = setTimeout(resize, 150); });
   addEventListener('load', buildRoute);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { cache = {}; if (!results) setWord(typed || EXAMPLES[exI % EXAMPLES.length]); buildRoute(); });
 
-  resize();
+  resize(); booted = true;
   var hp = heroHome(); sc.x = hp.x + 140; sc.y = hp.y - 80;
   showExample();
   setStill(still, false);
