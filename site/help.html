@@ -6,14 +6,22 @@
 <meta property="og:type" content="website"><meta property="og:site_name" content="Snidget"><meta property="og:title" content="Help center — Snidget"><meta property="og:description" content="Help and FAQ for Snidget: getting started, how matching works, plans and limits, the daily email, billing, privacy and troubleshooting."><meta property="og:url" content="https://snidget.online/help.html"><meta property="og:image" content="https://snidget.online/og.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Snidget, your AI job agent">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Help center — Snidget"><meta name="twitter:description" content="Help and FAQ for Snidget: getting started, how matching works, plans and limits, the daily email, billing, privacy and troubleshooting."><meta name="twitter:image" content="https://snidget.online/og.png">
 <meta name="theme-color" content="#07080f">
-<link rel="icon" href="/favicon.svg?v=3" type="image/svg+xml"><link rel="stylesheet" href="/app/ui/tokens.css?v=20261128a"><link rel="stylesheet" href="/style.css?v=20261128a"><script src="/brand.js"></script><script src="/app/ui/a.js" defer></script></head><body>
-<div class="wrap"><nav class="top"><a class="logo" href="/"><i></i><span data-brand>Snidget</span></a><div class="links"><a href="/help.html">Help</a><a href="/terms.html">Terms</a><a href="/privacy.html">Privacy</a></div></nav></div>
-<main class="legal">
+<link rel="icon" href="/favicon.svg?v=3" type="image/svg+xml"><link rel="stylesheet" href="/app/ui/tokens.css?v=20261128a"><link rel="stylesheet" href="/style.css?v=20261129a"><script src="/brand.js"></script><script src="/app/ui/a.js" defer></script></head><body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="nav"><div class="nav-in">
+  <a class="wordmark" href="/"><picture><source srcset="/assets/wordmark-light.svg?v=1" media="(prefers-color-scheme: light)"><img src="/assets/wordmark.svg?v=1" alt="Snidget" width="118" height="48"></picture></a>
+  <nav class="links" aria-label="Main"><a href="/#pricing">Pricing</a><a href="/help.html">Help</a></nav>
+  <a class="signin" href="/login">Sign in</a>
+  <a class="btn sm" href="/app">Start free</a>
+</div></header>
+<main class="legal has-toc" id="main">
+<header class="doc-head"><p class="kicker">Help</p>
 <h1>Help center</h1>
-<p class="upd">Last updated November 28, 2026.</p>
-
+<p class="upd">Last updated November 28, 2026.</p></header>
+<details class="toc" id="toc" open><summary>On this page</summary><ol><li><a href="#start">Getting started</a></li><li><a href="#matching">How matching works</a></li><li><a href="#limits">Daily searches and limits per plan</a></li><li><a href="#email">The daily email</a></li><li><a href="#apply">Applying and tracking</a></li><li><a href="#privacy">Privacy basics</a></li><li><a href="#billing">Billing</a></li><li><a href="#cancel">How to cancel</a></li><li><a href="#trouble">Troubleshooting</a></li><li><a href="#contact">Contact</a></li></ol></details>
+<script>if(!matchMedia('(min-width:1100px)').matches)document.getElementById('toc').open=false</script>
+<article class="prose">
 <p>Short answers to the questions we hear most. No chatbot maze, promise. Can't find yours? Email <a data-mailto href="mailto:hello@snidget.online">hello@snidget.online</a>. A real person replies, usually within a couple of working days.</p>
-<p><a href="#start">Getting started</a> · <a href="#matching">How matching works</a> · <a href="#limits">Searches and limits</a> · <a href="#email">Daily email</a> · <a href="#apply">Applying and tracking</a> · <a href="#privacy">Privacy</a> · <a href="#billing">Billing</a> · <a href="#trouble">Troubleshooting</a></p>
 
 <h2 id="start">Getting started</h2>
 <h3>How do I sign in?</h3>
@@ -40,11 +48,11 @@
 
 <h2 id="limits">Daily searches and limits per plan</h2>
 <p>A "full search" is one look across all sources for you. It happens automatically once a day at the hour you choose, and you can also start one with <b>Find jobs now</b> or <b>Look for more</b>. The day resets at midnight UTC.</p>
-<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.95rem" cellpadding="6">
-<tr style="text-align:left"><th>Plan</th><th>Price</th><th>Full searches a day</th><th>Jobs read by the AI a day</th><th>Candidate jobs a day</th></tr>
-<tr><td>Free</td><td>$0</td><td>1</td><td>50</td><td>100</td></tr>
-<tr><td>Pro</td><td>$11.99 / month</td><td>1</td><td>300</td><td>400</td></tr>
-<tr><td>Max</td><td>$23.99 / month</td><td>2</td><td>600</td><td>800</td></tr>
+<div class="table" role="region" aria-label="Limits per plan" tabindex="0"><table class="stack">
+<tr><th>Plan</th><th>Price</th><th>Full searches a day</th><th>Jobs read by the AI a day</th><th>Candidate jobs a day</th></tr>
+<tr><td data-label="Plan">Free</td><td data-label="Price">$0</td><td data-label="Full searches a day">1</td><td data-label="Jobs read by the AI a day">50</td><td data-label="Candidate jobs a day">100</td></tr>
+<tr><td data-label="Plan">Pro</td><td data-label="Price">$11.99 / month</td><td data-label="Full searches a day">1</td><td data-label="Jobs read by the AI a day">300</td><td data-label="Candidate jobs a day">400</td></tr>
+<tr><td data-label="Plan">Max</td><td data-label="Price">$23.99 / month</td><td data-label="Full searches a day">2</td><td data-label="Jobs read by the AI a day">600</td><td data-label="Candidate jobs a day">800</td></tr>
 </table></div>
 <p>"Candidate jobs" are jobs that pass the free filters and wait to be read by the AI. If you hit a limit, the rest waits for the next day. If our AI budget for the month runs out, you will see a note that the matcher is taking a short break; your jobs are saved and checked later.</p>
 
@@ -65,10 +73,35 @@
 
 <h2 id="billing">Billing</h2>
 <ul><li><b>Upgrade:</b> choose a plan on the Account tab, then pay with PayPal, or by card, Apple Pay or Google Pay when shown (run by our reseller, the Merchant of Record). Checkout shows the price and that the plan renews automatically.</li>
-<li><b>Cancel:</b> Account, then the cancel or billing button (PayPal: also in your PayPal account, automatic payments). You keep your plan until the end of the period you paid for.</li>
+<li><b>Cancel:</b> any time, online, in a few clicks. See <a href="#cancel">How to cancel</a> below. You keep your plan until the end of the period you paid for.</li>
 <li><b>Refunds:</b> full refund within 14 days of a payment. See the <a href="/refund.html">Refund Policy</a>.</li>
 <li><b>Receipts and invoices:</b> the payment provider (PayPal or our reseller) emails a receipt after each payment. Need an invoice? Email us.</li>
 <li>If a renewal payment fails, you keep your plan for a short grace period while the payment is retried.</li></ul>
+
+<h2 id="cancel">How to cancel</h2>
+<p>You can cancel a paid plan online at any time. No email, no phone call and <b>no cancellation fee</b>. Pro ($11.99 a month) and Max ($23.99 a month), in US dollars, renew monthly until you cancel.</p>
+<div class="steps">
+<section class="step-card">
+<h3>Paid with PayPal</h3>
+<ol><li>Sign in and open the <b>Account</b> tab.</li>
+<li>Press <b>Cancel plan</b>.</li>
+<li>Check the end date in the window that opens and press <b>Cancel plan</b> again to confirm.</li></ol>
+<p class="alt">Or cancel in PayPal itself: in your PayPal account go to <b>Settings</b> → <b>Payments</b> → <b>Manage automatic payments</b>, choose Snidget and cancel. The <b>Open PayPal payments</b> button in Account takes you to PayPal.</p>
+</section>
+<section class="step-card">
+<h3>Paid by card, Apple Pay or Google Pay</h3>
+<ol><li>Sign in and open the <b>Account</b> tab.</li>
+<li>Press <b>Cancel, pause or manage billing</b>. Our reseller's billing page opens.</li>
+<li>Choose to cancel your subscription and confirm.</li></ol>
+<p class="alt">You can also cancel with the link in your payment receipt email.</p>
+</section>
+</div>
+<h3>What happens after you cancel</h3>
+<ul><li>You are <b>not charged again</b>. Account shows the date your plan ends.</li>
+<li>You <b>keep your paid plan until the end of the period you already paid for</b>.</li>
+<li>Within 14 days of a payment you can still get a <b>full refund</b>. See the <a href="/refund.html">Refund Policy</a>.</li>
+<li>Deleting your account is not the same as cancelling: cancel your plan first so you are not charged again.</li>
+<li>Can't sign in? Email <a data-mailto href="mailto:hello@snidget.online">hello@snidget.online</a> from your account email and we will cancel for you.</li></ul>
 
 <h2 id="trouble">Troubleshooting</h2>
 <h3>The sign-in link does not work</h3>
@@ -82,12 +115,13 @@
 <h3>My CV could not be read</h3>
 <p>Use a normal text PDF (not a photo or a scan). You can also fill in your profile by hand.</p>
 
-<h2>Contact</h2>
+<h2 id="contact">Contact</h2>
 <p><span data-seller>Saba Tchitchinadze</span> · <a data-mailto href="mailto:hello@snidget.online">hello@snidget.online</a>. Please do not email passwords or card numbers. See also <a href="/security.html">Security</a> and <a href="/accessibility.html">Accessibility</a>.</p>
-
+</article>
 </main>
-<footer><div class="wrap"><a class="logo" href="/" style="margin-bottom:12px"><i></i><span>Snidget</span></a>
-<p><a href="/help.html">Help</a><a href="/terms.html">Terms</a><a href="/privacy.html">Privacy</a><a href="/refund.html">Refunds</a><a href="/ai.html">AI</a><a href="/security.html">Security</a></p>
-<p>© 2026 Saba Tchitchinadze · Snidget · Kutaisi, Georgia · <a href="mailto:hello@snidget.online">hello@snidget.online</a></p>
-<p>Job listings belong to their sites and employers.</p></div></footer>
+<footer class="foot"><div class="foot-in">
+  <a class="wordmark small" href="/"><picture><source srcset="/assets/wordmark-light.svg?v=1" media="(prefers-color-scheme: light)"><img src="/assets/wordmark.svg?v=1" alt="Snidget" width="98" height="40" loading="lazy"></picture></a>
+  <nav aria-label="Footer"><a href="/#pricing">Pricing</a><a href="/help.html">Help</a><a href="/help.html#cancel">Cancel</a><a href="/terms.html">Terms</a><a href="/privacy.html">Privacy</a><a href="/refund.html">Refunds</a><a href="mailto:hello@snidget.online">Contact</a><a href="/ai.html">AI</a><a href="/security.html">Security</a><a href="/subprocessors.html">Sub-processors</a><a href="/acceptable-use.html">Acceptable use</a><a href="/accessibility.html">Accessibility</a></nav>
+  <div class="legalese"><p>© 2026 Saba Tchitchinadze · Snidget · Kutaisi, Georgia · <a href="mailto:hello@snidget.online">hello@snidget.online</a></p><p>Job listings belong to their sites and employers.</p></div>
+</div></footer>
 </body></html>
