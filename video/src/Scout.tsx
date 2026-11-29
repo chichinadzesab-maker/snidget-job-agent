@@ -59,8 +59,8 @@ export const Scout: React.FC<{id: string; size: number; wing: number; mouth: str
 // ---------- where the Scout is, frame by frame
 export function scoutPos(f: number) {
   let x = mix(150, 640, seg(f, 0, M.l1, (t) => t));
-  let y = 1262 + Math.sin(f * 0.11) * 20;
-  let size = 340;
+  let y = 1345 + Math.sin(f * 0.11) * 18;
+  let size = 320;
   let tilt = -6 + Math.sin(f * 0.09) * 3;
   // perched beside the profile card
   let t = seg(f, M.l1 - 10, M.l1 + 14);
@@ -230,7 +230,8 @@ export const ScoutRig: React.FC<{f: number}> = ({f}) => {
   const squash = 1 + Math.sin(wingPhase(f)) * 0.025 + proud * 0.04 * Math.sin(f * 0.25) * (1 - seg(f, M.e4, M.e4 + 20));
   const catchGlow = decay(f, M.catch, 10);
   const glow = s.size * (0.07 + catchGlow * 0.25 + seg(f, M.glow, M.catch) * 0.06);
-  const ghosts = trail > 0.03 ? [1, 2, 3, 4, 5] : [];
+  const ghostOn = trail > 0.03 && !(f >= M.catch - 1 && f < M.l4 + 2);
+  const ghosts = ghostOn ? [1, 2, 3, 4] : [];
   const angle = (Math.atan2(dir[1], dir[0]) * 180) / Math.PI;
   return (
     <>
@@ -266,7 +267,7 @@ export const ScoutRig: React.FC<{f: number}> = ({f}) => {
               position: 'absolute',
               left: gx - s.size / 2,
               top: gy - s.size / 2,
-              opacity: 0.2 * (1 - k / 6) * trail,
+              opacity: 0.16 * (1 - k / 5) * trail,
               transform: `rotate(${s.tilt}deg)`,
             }}
           >

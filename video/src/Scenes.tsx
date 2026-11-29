@@ -19,7 +19,7 @@ export const HookText: React.FC<{f: number}> = ({f}) => {
   const exit = seg(f, M.l1 - 10, M.l1 + 6, Easing.in(Easing.cubic));
   let wi = 0;
   return (
-    <div style={{...abs, left: 84, top: 236, width: SAFE.r - 84}}>
+    <div style={{...abs, left: 80, top: 206, width: SAFE.r - 80}}>
       {layout.map((row, ri) => (
         <div
           key={ri}
@@ -27,7 +27,7 @@ export const HookText: React.FC<{f: number}> = ({f}) => {
             display: 'flex',
             gap: 34,
             alignItems: 'flex-end',
-            height: row[0] === big ? 300 : 150,
+            height: row[0] === big ? 340 : 172,
             transform: `translate(${exit * (ri % 2 ? 160 : -160)}px, ${-exit * (120 + ri * 40)}px) scale(${1 + exit * 0.25})`,
             transformOrigin: '0 50%',
             opacity: 1 - exit,
@@ -35,10 +35,10 @@ export const HookText: React.FC<{f: number}> = ({f}) => {
         >
           {row.map((w) => {
             const t = times[wi++] || {start: 0, end: 0};
-            const lit = sp(f, t.start - 2, {damping: 11, stiffness: 190, mass: 0.7});
+            const lit = sp(f, ri === 0 ? -10 : t.start - 2, {damping: 11, stiffness: 190, mass: 0.7});
             const isBig = w === big;
             const current = f >= t.start - 2 && f < t.end;
-            const size = isBig ? 330 : 156;
+            const size = isBig ? 380 : 182;
             const style: React.CSSProperties = {
               fontFamily: HEAD,
               fontWeight: 800,
@@ -387,8 +387,17 @@ export const Burst: React.FC<{f: number}> = ({f}) => {
 
 // ---------- 5. WHY IT FITS
 function parseWhy(s: string) {
-  const out: {w: string; hi: boolean}[] = [];
-  s.split('**').forEach((part, i) => part.split(/\s+/).filter(Boolean).forEach((w) => out.push({w, hi: i % 2 === 1})));
+  const out: {w: string; hi: boolean; p: string}[] = [];
+  s.split('**').forEach((part, i) =>
+    part
+      .split(/\s+/)
+      .filter(Boolean)
+      .forEach((w) => {
+        // punctuation that follows a highlight sticks to the word before it
+        if (/^[.,:;!?]+$/.test(w) && out.length) out[out.length - 1].p += w;
+        else out.push({w, hi: i % 2 === 1, p: ''});
+      }),
+  );
   return out;
 }
 
@@ -430,7 +439,8 @@ export const WhyPanel: React.FC<{f: number}> = ({f}) => {
           const on = seg(f, at - 2, at + 4);
           return (
             <span key={i} style={{opacity: mix(0.2, 1, on), color: w.hi ? COL.cyan : '#fff', fontWeight: w.hi ? 800 : 600}}>
-              {w.w}{' '}
+              {w.w}
+              <span style={{color: '#fff', fontWeight: 600}}>{w.p}</span>{' '}
             </span>
           );
         })}
@@ -453,13 +463,13 @@ export const EndCard: React.FC<{f: number}> = ({f}) => {
       <div style={{fontFamily: HEAD, fontWeight: 800, fontStretch: '80%', fontSize: 122, lineHeight: 1, color: '#fff', letterSpacing: -2, transform: `translateY(${(1 - a) * 60}px)`, opacity: clamp01(a * 1.5), textShadow: '0 8px 0 rgba(11,13,26,.5)'}}>
         {E.kicker}
       </div>
-      <div style={{height: 260, display: 'flex', justifyContent: 'center', alignItems: 'center', transform: `scale(${b})`, filter: 'drop-shadow(0 0 40px rgba(124,92,255,.7))'}}>
+      <div style={{height: 290, display: 'flex', justifyContent: 'center', alignItems: 'center', transform: `scale(${b})`, filter: 'drop-shadow(0 0 40px rgba(124,92,255,.7))'}}>
         <span
           style={{
             fontFamily: HEAD,
             fontWeight: 800,
             fontStretch: '75%',
-            fontSize: 300,
+            fontSize: 340,
             lineHeight: 0.9,
             letterSpacing: -6,
             backgroundImage: `linear-gradient(100deg, #7c5cff 0%, #22d3ee ${mix(-20, 120, shine) - 10}%, #ffffff ${mix(-20, 120, shine)}%, #22d3ee ${mix(-20, 120, shine) + 10}%, #7c5cff 130%)`,
