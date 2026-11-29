@@ -23,7 +23,8 @@ export const packText = (s: string) => (s ? zlib.deflateRawSync(Buffer.from(s, '
 /** Cuts text to n UTF-16 units without leaving half of an emoji (a lone surrogate makes Postgres reject the JSON). */
 export const cut = (s: string | null | undefined, n: number) => (s ?? '').slice(0, n).toWellFormed();
 
-/** Shared jobs table: new jobs are added (a job whose dedupe key already exists is skipped), known ones get last_seen = now. */
+/** Shared jobs table: new jobs are added (a job whose dedupe key already exists is skipped), known ones get last_seen = now.
+ *  Jobs hidden for everyone after reports (public.hidden_jobs, by id or dedupe key) are not stored again. */
 export async function upsertJobs(q: Q, jobs: Job[]): Promise<{ added: number; seen: number }> {
   let added = 0, seen = 0;
   for (let i = 0; i < jobs.length; i += 500) {
@@ -44,6 +45,7 @@ export async function upsertJobs(q: Q, jobs: Job[]): Promise<{ added: number; se
        from jsonb_to_recordset($1::jsonb) as x(id text, source text, source_id text, url text, apply_url text, apply_email text,
             title text, company text, location_text text, countries text[], work_mode text, employment_type text, salary text,
             description_z text, posted_at timestamptz, dedupe_key text)
+       where not exists (select 1 from public.hidden_jobs h where h.job_id = x.id or h.dedupe_key = x.dedupe_key)
        on conflict do nothing`,
       [JSON.stringify(rows)],
     );
@@ -140,6 +142,7 @@ export async function pendingJobs(q: Q, uid: string, maxAgeDays: number, full: b
             or exists (select 1 from public.prefilter_queue pq where pq.user_id = $1 and pq.job_id = j.id))
        and coalesce(j.posted_at, j.first_seen) > now() - make_interval(days => $2)
        and j.last_seen > now() - interval '21 days'
+       and ${notReported('$1', 'j.id')}
        and not exists (select 1 from public.ai_requests a where a.user_id = $1
                         and a.status in ('pending','submitting','submitted','failed') and j.id = any(a.job_ids))
      order by j.id limit $5`,
@@ -197,7 +200,7 @@ export async function matchesToApply(q: Q, uid: string, minScore: number, includ
      left join public.applications a on a.user_id = m.user_id and a.job_id = m.job_id
      left join public.marks k on k.user_id = m.user_id and k.job_id = m.job_id
      where m.user_id = $1 and m.verdict = 'apply' and m.score >= $2 and m.eligibility <> 'no' and m.scam_risk = 'low'
-       and (a.job_id is null or ($3 and a.status = 'listed')) and k.job_id is null
+       and (a.job_id is null or ($3 and a.status = 'listed')) and k.job_id is null and ${notReported('m.user_id', 'm.job_id')}
      order by m.score desc limit 500`,
     [uid, minScore, includeListed]);
   return r.rows.map((row) => ({ job: jobFromRow(row), score: row.m_score }));
@@ -212,6 +215,12 @@ export async function saveApplication(q: Q, uid: string, runId: number, jobId: s
   if (status === 'sent' || status === 'drafted') await track(q, 'job_applied', uid, { how: status });
 }
 
+/** Jobs the user reported (hidden for them at once) or that enough people reported (hidden for everyone).
+ *  uid / job: SQL expressions for the user id and the job id. Migration 0017. */
+export const notReported = (uid: string, job: string) =>
+  `not exists (select 1 from public.job_reports jr where jr.user_id = ${uid} and jr.job_id = ${job})
+   and not exists (select 1 from public.hidden_jobs hj where hj.job_id = ${job})`;
+
 /** The user's good fits and maybes (apply/maybe), each with visible = may the API show its details.
  *  Plans with results_per_run (Free: 20) show only the best N jobs of each search; the rest are counted but locked,
  *  and their details never leave the server. The rule is applied when reading, so upgrading lifts it at once.
@@ -221,7 +230,7 @@ export const VISIBLE_MATCHES = `select r.*, (lim.n is null or r.rn <= lim.n
       or exists (select 1 from public.marks k where k.user_id = r.user_id and k.job_id = r.job_id and k.mark <> 'hidden')
       or exists (select 1 from public.applications a where a.user_id = r.user_id and a.job_id = r.job_id and a.status in ('drafted','sent'))) visible
     from (select m.*, row_number() over (partition by m.run_id order by m.score desc nulls last, m.job_id) rn
-          from public.matches m where m.user_id = $1 and m.verdict in ('apply','maybe')) r
+          from public.matches m where m.user_id = $1 and m.verdict in ('apply','maybe') and ${notReported('m.user_id', 'm.job_id')}) r
     cross join (select results_per_run n from public.user_entitlements($1)) lim`;
 
 /** Same rows as src/db.ts reportRows. runIds = null means all runs. Only jobs the plan may show (VISIBLE_MATCHES). */

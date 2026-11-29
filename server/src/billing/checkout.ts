@@ -9,9 +9,9 @@ import type { PayMethod, ProviderCtx, ProviderId } from './types.ts';
 // Checkout helpers: auto-renewal consent, friendly failure messages, and the return-page confirm.
 
 /** Date of the Terms the checkout links to (site/terms.html "Last updated"). Bump it when the Terms change. */
-export const TERMS_VERSION = '2026-11-28';
+export const TERMS_VERSION = '2026-11-29';
 /** The exact words of the checkbox (src/ui/hosted.js shows the same text). */
-export const CONSENT_TEXT = 'I agree to the Terms and that my plan renews monthly until I cancel';
+export const CONSENT_TEXT = 'I agree to the Terms, that my plan renews monthly until I cancel, and that access starts right away';
 
 /** Returns an error message unless the buyer ticked the auto-renewal box. */
 export function requireConsent(body: any): string | null {

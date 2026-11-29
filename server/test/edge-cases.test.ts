@@ -243,7 +243,7 @@ test('Paddle webhook with an unknown price id never changes a paying customer\'s
 });
 
 // ------------------------------------------------------------------ Max plan
-test('Max plan (id "pro", $23.99): bigger AI allowance, 3 runs a day, limits stay inside the plan', async () => {
+test('Max plan (id "pro", $34.99): bigger AI allowance, 3 runs a day, limits stay inside the plan', async () => {
   const uid = await newUser(pg, 'maxplan@example.com');
   await fillProfile(pg, uid, ['data analyst', 'python developer', 'marketing manager', 'graphic designer', 'customer support agent', 'backend engineer', 'content writer'], ['python']);
   await q(`update public.subscriptions set plan_id = 'pro', status = 'active' where user_id = $1`, [uid]);

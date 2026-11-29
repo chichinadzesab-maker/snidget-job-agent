@@ -44,6 +44,7 @@ jobs:
           SUPABASE_JWT_SECRET: ${{ secrets.SUPABASE_JWT_SECRET }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          WEB_RISK_API_KEY: ${{ secrets.WEB_RISK_API_KEY }} # optional: Google Web Risk check of links from open job boards
           AI_PROVIDER: ${{ vars.AI_PROVIDER }}
           AI_MODEL: ${{ vars.AI_MODEL }}
           AI_USE_BATCH: ${{ vars.AI_USE_BATCH }}

@@ -66,7 +66,7 @@ test('checkout needs the auto-renewal box; consent is recorded with price, terms
   assert.equal(c[0].provider, 'paypal');
   assert.equal(c[0].price_cents, (await pg.pool.query(`select price_cents from public.plans where id = 'basic'`)).rows[0].price_cents);
   assert.equal(c[0].terms_version, TERMS_VERSION);
-  assert.match(c[0].consent_text, /every month until you cancel.*I agree to the Terms and that my plan renews monthly until I cancel/);
+  assert.match(c[0].consent_text, /every month until you cancel.*I agree to the Terms, that my plan renews monthly until I cancel, and that access starts right away/);
   assert.match(c[0].ip_hash, /^[0-9a-f]{32}$/);
   assert.ok(!c[0].ip_hash.includes('127.0.0.1'));
   assert.equal(c[0].provider_subscription_id, 'I-NEW');
@@ -153,9 +153,9 @@ test('duplicate subscription: cancelled at PayPal and the owner is told what to 
 test('dispute opened pauses paid features; resolved in our favour restores them (owner alerted both times)', async () => {
   const uid = await newUser(pg, 'disputer@example.com');
   await activate(uid, 'I-DISPUTE1');
-  mock.paypalSales.set('SALE-D1', { id: 'SALE-D1', billing_agreement_id: 'I-DISPUTE1', amount: { total: '11.99', currency: 'USD' } });
+  mock.paypalSales.set('SALE-D1', { id: 'SALE-D1', billing_agreement_id: 'I-DISPUTE1', amount: { total: '17.99', currency: 'USD' } });
   const dispute = (extra: Record<string, unknown>) => ({ dispute_id: 'PP-D-1', reason: 'MERCHANDISE_OR_SERVICE_NOT_RECEIVED', status: 'OPEN', dispute_life_cycle_stage: 'INQUIRY',
-    dispute_amount: { currency_code: 'USD', value: '11.99' }, disputed_transactions: [{ seller_transaction_id: 'SALE-D1' }], ...extra });
+    dispute_amount: { currency_code: 'USD', value: '17.99' }, disputed_transactions: [{ seller_transaction_id: 'SALE-D1' }], ...extra });
   const o = await post(event('CUSTOMER.DISPUTE.CREATED', dispute({})));
   assert.equal(o.json.outcome, 'dispute_opened', o.text);
   assert.equal(await plan(uid), 'free', 'paused');
@@ -165,7 +165,7 @@ test('dispute opened pauses paid features; resolved in our favour restores them 
   assert.match((await alerts('%Dispute opened%'))[0].text_body, /PP-D-1.*INQUIRY|INQUIRY/s);
   // a renewal while disputed does not lift the pause
   mock.paypalSubs.set('I-DISPUTE1', ppSub('I-DISPUTE1', uid, {}, new Date()));
-  await post(event('PAYMENT.SALE.COMPLETED', { id: 'SALE-D2', amount: { total: '11.99', currency: 'USD' }, billing_agreement_id: 'I-DISPUTE1' }));
+  await post(event('PAYMENT.SALE.COMPLETED', { id: 'SALE-D2', amount: { total: '17.99', currency: 'USD' }, billing_agreement_id: 'I-DISPUTE1' }));
   assert.equal(await plan(uid), 'free');
   const w = await post(event('CUSTOMER.DISPUTE.RESOLVED', dispute({ status: 'RESOLVED', dispute_outcome: { outcome_code: 'RESOLVED_SELLER_FAVOUR' } })));
   assert.equal(w.json.outcome, 'dispute_won');
@@ -176,7 +176,7 @@ test('dispute opened pauses paid features; resolved in our favour restores them 
 test('dispute lost = like a chargeback: access ends, subscription cancelled at PayPal; late CREATED after RESOLVED is ignored', async () => {
   const uid = await newUser(pg, 'loser@example.com');
   await activate(uid, 'I-DISPUTE2');
-  mock.paypalSales.set('SALE-D3', { id: 'SALE-D3', billing_agreement_id: 'I-DISPUTE2', amount: { total: '11.99', currency: 'USD' } });
+  mock.paypalSales.set('SALE-D3', { id: 'SALE-D3', billing_agreement_id: 'I-DISPUTE2', amount: { total: '17.99', currency: 'USD' } });
   const d = { dispute_id: 'PP-D-2', disputed_transactions: [{ seller_transaction_id: 'SALE-D3' }], dispute_outcome: { outcome_code: 'RESOLVED_BUYER_FAVOUR' } };
   const r = await post(event('CUSTOMER.DISPUTE.RESOLVED', d));
   assert.equal(r.json.outcome, 'dispute_lost');
@@ -244,12 +244,12 @@ test('emails: welcome once, renewal receipt on later payments, payment-failed wi
   await activate(uid, 'I-MAILS');
   // first payment right after activation: covered by the welcome email
   mock.paypalSubs.set('I-MAILS', ppSub('I-MAILS', uid, {}, new Date(Date.now() - 50_000)));
-  await post(event('PAYMENT.SALE.COMPLETED', { id: 'SALE-M1', amount: { total: '11.99', currency: 'USD' }, billing_agreement_id: 'I-MAILS' }, new Date(Date.now() - 50_000)));
+  await post(event('PAYMENT.SALE.COMPLETED', { id: 'SALE-M1', amount: { total: '17.99', currency: 'USD' }, billing_agreement_id: 'I-MAILS' }, new Date(Date.now() - 50_000)));
   assert.deepEqual((await mails(uid)).map((m) => m.subject.split(':')[0].split(' ')[0]), ["You're"]);
   // a month later (welcome is old)
   await pg.pool.query(`update public.billing_emails set sent_at = now() - interval '30 days' where ref = 'paypal:I-MAILS'`);
   mock.paypalSubs.set('I-MAILS', ppSub('I-MAILS', uid, {}, new Date(Date.now() - 40_000)));
-  const renew = event('PAYMENT.SALE.COMPLETED', { id: 'SALE-M2', amount: { total: '11.99', currency: 'USD' }, billing_agreement_id: 'I-MAILS' }, new Date(Date.now() - 40_000));
+  const renew = event('PAYMENT.SALE.COMPLETED', { id: 'SALE-M2', amount: { total: '17.99', currency: 'USD' }, billing_agreement_id: 'I-MAILS' }, new Date(Date.now() - 40_000));
   await post(renew);
   await post(renew); // replay
   let m = await mails(uid);

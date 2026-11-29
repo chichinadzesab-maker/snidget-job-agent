@@ -28,8 +28,8 @@ test('plans table: Free 3 in total + top 20 + no schedule, Pro 2 a day, Max 3 a 
   assert.deepEqual([rows.free.runs_per_day, rows.free.total_runs, rows.free.results_per_run, rows.free.allow_schedule], [1, 3, 20, false]);
   assert.deepEqual([rows.basic.runs_per_day, rows.basic.total_runs, rows.basic.results_per_run, rows.basic.allow_schedule], [2, null, null, true]);
   assert.deepEqual([rows.pro.runs_per_day, rows.pro.total_runs, rows.pro.results_per_run, rows.pro.allow_schedule], [3, null, null, true]);
-  assert.equal(rows.basic.price_cents, 1199);
-  assert.equal(rows.pro.price_cents, 2399);
+  assert.equal(rows.basic.price_cents, 1799);
+  assert.equal(rows.pro.price_cents, 3499);
   const plans = (await api.call('GET', '/api/billing/plans', { token: token(await newUser(pg, 'plans@example.com'), 'plans@example.com') })).json;
   const free = plans.find((p: any) => p.id === 'free');
   assert.deepEqual([free.totalRuns, free.resultsPerRun, free.allowSchedule], [3, 20, false]);

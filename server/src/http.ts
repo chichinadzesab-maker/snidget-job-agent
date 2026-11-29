@@ -27,6 +27,7 @@ import { regroupByScore } from '../../src/report.ts';
 import { outboxPage, signInConfirmPage, unsubscribePage } from './pages.ts';
 import { createPublic } from './public.ts';
 import { FeedbackError, feedbackRoute, jobExtras, votesByJob } from './feedback.ts';
+import { ReportError, reportRoute } from './reports.ts';
 
 // HTTP API + pages. Same endpoints and JSON as the local src/ui/server.ts, but per logged-in user,
 // plus auth, billing, account export/delete. Contract: research_notes/night/api-contract.md.
@@ -304,6 +305,7 @@ export function createApp(d: AppDeps): http.RequestListener {
         where m.user_id = $1 and (m.verdict = 'skip' or m.job_id in (select v.job_id from (${VISIBLE_MATCHES}) v where v.visible))`),
       applications: await q('select * from public.applications where user_id = $1'),
       marks: await q('select * from public.marks where user_id = $1'),
+      jobReports: await q('select job_id, reason, created_at from public.job_reports where user_id = $1'),
       matchFeedback: await q('select job_id, vote, reason, title, company, location, created_at from public.match_feedback where user_id = $1'),
       runs: await q('select id, status, trigger, started_at, finished_at, stats, error, created_at from public.runs where user_id = $1'),
       usage: await q('select * from public.usage_counters where user_id = $1'),
@@ -687,6 +689,9 @@ export function createApp(d: AppDeps): http.RequestListener {
     // Thumbs up/down + weekly progress: logic in feedback.ts.
     { const f = await feedbackRoute(pool, uid, `${method} ${p}`, json).catch((e) => { throw e instanceof FeedbackError ? new HttpError(e.status, e.message) : e; });
       if (f !== undefined) return send(res, 200, f); }
+    // Report this job: logic in reports.ts.
+    { const r = await reportRoute({ pool, cfg, mailer: d.mailer, log: d.log }, uid, `${method} ${p}`, json).catch((e) => { throw e instanceof ReportError ? new HttpError(e.status, e.message) : e; });
+      if (r !== undefined) return send(res, 200, r); }
     switch (`${method} ${p}`) {
       case 'GET /api/state': return send(res, 200, await state(u));
       case 'GET /api/me': return send(res, 200, await me(u));

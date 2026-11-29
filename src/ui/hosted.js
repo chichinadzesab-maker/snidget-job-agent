@@ -145,18 +145,18 @@ const Hosted = {
       const ms = p.methods?.length ? p.methods : [{ provider: '', method: 'card' }];
       const price = '$' + (p.priceCents / 100).toFixed(2);
       return `<p class="renew-line">${price} today, then ${price} every month until you cancel. Cancel anytime in Account.</p>
-        <label class="consent"><input type="checkbox" data-consent="${esc(p.id)}"> <span>I agree to the <a href="/terms.html" target="_blank" rel="noopener">Terms</a> and that my plan renews monthly until I cancel</span></label>
+        <label class="consent"><input type="checkbox" data-consent="${esc(p.id)}"> <span>I agree to the <a href="/terms.html" target="_blank" rel="noopener">Terms</a>, that my plan renews monthly until I cancel, and that access starts right away</span></label>
         <div class="pay-btns">${ms.map((m, i) => m.method === 'paypal'
         ? `<button class="btn small${i ? ' ghost' : ''}" data-buy="${esc(p.id)}" data-provider="${esc(m.provider)}" disabled aria-label="Choose ${esc(p.name)}: pay with PayPal">Pay with PayPal ${payLogos('paypal')}</button>`
         : `<button class="btn small${i ? ' ghost' : ''}" data-buy="${esc(p.id)}" data-provider="${esc(m.provider)}" disabled aria-label="Choose ${esc(p.name)}: pay with card, Apple Pay or Google Pay">Card, Apple Pay, Google Pay</button><span style="display:block">${payLogos('card')}</span>`).join('')}</div>
-        <small class="renew" data-tick-hint="${esc(p.id)}"><span class="tick">Tick the box to continue.</span>${ms.some((m) => m.method === 'paypal') ? ' With PayPal you approve the monthly payment in PayPal.' : ''} 14-day money-back.</small>`;
+        <small class="renew" data-tick-hint="${esc(p.id)}"><span class="tick">Tick the box to continue.</span>${ms.some((m) => m.method === 'paypal') ? ' With PayPal you approve the monthly payment in PayPal.' : ''}</small>`;
     };
     return `<div class="plans">${plans.map((p) => `<div class="plan ${p.id === current ? 'cur' : ''}">
       <h3>${esc(p.name)}</h3><div class="price">${money(p.priceCents)}<small>${p.priceCents ? ' / month' : ''}</small></div>
       <ul>${perks(p).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
       ${p.id === current ? '<span class="tag ok">Your plan</span>' : p.purchasable ? buy(p) : ''}
     </div>`).join('')}</div>
-    <p class="note">Clear price in USD. Taxes may be added at checkout where the law requires. Cancel any time from Account. 14-day money-back. Seller: Saba Tchitchinadze (Individual Entrepreneur, Georgia).</p>`;
+    <p class="note">Clear price in USD. Taxes may be added at checkout where the law requires. Cancel anytime from Account. Seller: Saba Tchitchinadze (Individual Entrepreneur, Georgia).</p>`;
   },
   async upgrade(reason) {
     let plans;

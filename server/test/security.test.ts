@@ -90,6 +90,7 @@ test('account delete removes every row of the user in every table (and their CV 
     await pg.pool.query(`insert into public.applications (user_id, job_id, channel, status, run_id) values ($1,'del:0','unknown','listed',$2)`, [u, run]);
     await pg.pool.query(`insert into public.marks (user_id, job_id, mark) values ($1,'del:1','applied')`, [u]);
     await pg.pool.query(`insert into public.match_feedback (user_id, job_id, vote, reason, title, company) values ($1,'del:0','down','level','Senior X','Y')`, [u]);
+    await pg.pool.query(`insert into public.job_reports (job_id, user_id) values ('del:1', $1)`, [u]);
     await pg.pool.query(`insert into public.cv_files (user_id, storage_path, file_name, size_bytes) values ($1, $2, 'cv.pdf', 10)`, [u, `${u}/cv.pdf`]);
     await pg.pool.query(`select public.add_usage($1,1,1,0,0,10,1)`, [u]);
     await pg.pool.query(`insert into public.ai_requests (custom_id, run_id, user_id, job_ids) values ($1,$2,$3,'{del:2}')`, [`${run}-0`, run, u]);
@@ -101,7 +102,7 @@ test('account delete removes every row of the user in every table (and their CV 
     await pg.pool.query(`insert into public.email_log (user_id, kind, to_email, provider, status) values ($1,'digest','x@example.com','outbox','outbox')`, [u]);
     await saveGmailConnection(pg.pool, cfg, u, 'g@gmail.com', 'tok');
     await pg.pool.query(`insert into public.webhook_events (event_id, provider, event_type, payload, user_id) values ($1,'paddle','subscription.created','{}'::jsonb,$2)`, [`evt-${u}`, u]);
-    await pg.pool.query(`insert into public.checkout_consents (user_id, plan_id, provider, price_cents, terms_version, consent_text) values ($1,'basic','paypal',1199,'t','x')`, [u]);
+    await pg.pool.query(`insert into public.checkout_consents (user_id, plan_id, provider, price_cents, terms_version, consent_text) values ($1,'basic','paypal',1799,'t','x')`, [u]);
     await pg.pool.query(`insert into public.billing_emails (kind, ref, user_id) values ('welcome', $1, $1::text::uuid)`, [u]);
   }
   const storage = memStorage();

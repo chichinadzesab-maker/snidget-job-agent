@@ -155,7 +155,7 @@ test('refunds and disputes: full refund removes access and cancels at Dodo; part
   const t = Date.now();
   const a = await newUser(pg, 'dodo-refund@example.com');
   await post(subEvent('subscription.active', a, { subscription_id: 'sub_REF', customer: { customer_id: 'cus_REF', email: 'dodo-refund@example.com' } }, new Date(t - 60_000)));
-  assert.equal((await post(ev('payment.succeeded', { payload_type: 'Payment', payment_id: 'pay_REF', subscription_id: 'sub_REF', customer: { customer_id: 'cus_REF' }, total_amount: 1199 }, new Date(t - 55_000)))).json.outcome, 'linked');
+  assert.equal((await post(ev('payment.succeeded', { payload_type: 'Payment', payment_id: 'pay_REF', subscription_id: 'sub_REF', customer: { customer_id: 'cus_REF' }, total_amount: 1799 }, new Date(t - 55_000)))).json.outcome, 'linked');
   const r = await post(ev('refund.succeeded', { payload_type: 'Refund', refund_id: 'ref_1', payment_id: 'pay_REF', status: 'succeeded', is_partial: false, customer: { customer_id: 'cus_REF' } }, new Date(t - 50_000)));
   assert.equal(r.json.outcome, 'refunded');
   assert.equal(await plan(a), 'free');

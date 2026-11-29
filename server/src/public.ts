@@ -235,7 +235,8 @@ export function createPublic(pool: Pool, opts: PublicOpts = {}) {
       lruSet(tryCache, key, v, now);
       return v;
     }
-    const cond = `${tc} and ${placeCondition(place, params)} and ${FRESH}`;
+    // Jobs hidden for everyone after reports (migration 0017) are never shown or counted here.
+    const cond = `${tc} and ${placeCondition(place, params)} and ${FRESH} and not exists (select 1 from public.hidden_jobs hj where hj.job_id = j.id)`;
     const exParams = [...params];
     const rank = rankExpr(q, exParams);
     const [c, ex] = await Promise.all([

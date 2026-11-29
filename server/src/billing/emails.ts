@@ -38,8 +38,8 @@ export function billingEmail(b: EmailBrand, kind: BillingEmailKind, to: string, 
       subject = `You're on ${b.brand} ${d.planName}`;
       lead = `Thank you! Your ${esc(d.planName)} plan is on. You pay <b>${price} a month</b>${next ? `, next on <b>${esc(next)}</b>` : ''}. It renews every month until you cancel.`;
       leadText = `Thank you! Your ${d.planName} plan is on. You pay ${price} a month${next ? `, next on ${next}` : ''}. It renews every month until you cancel.`;
-      extra = `<p style="margin:0 0 12px;line-height:1.5">Changed your mind? You can get your money back within 14 days: <a href="${esc(refund)}">refund policy</a>.</p>`;
-      extraText = `Changed your mind? You can get your money back within 14 days: ${refund}`;
+      extra = `<p style="margin:0 0 12px;line-height:1.5">Cancel anytime in Account and keep access until the end of the period you paid for. <a href="${esc(refund)}">Refund policy</a>.</p>`;
+      extraText = `Cancel anytime in Account and keep access until the end of the period you paid for. Refund policy: ${refund}`;
       break;
     case 'renewal':
       subject = `Payment received: ${b.brand} ${d.planName}`;

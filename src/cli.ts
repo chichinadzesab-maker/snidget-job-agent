@@ -7,6 +7,7 @@ import { matchJobs } from './pipeline/match.ts';
 import { prefilter } from './pipeline/prefilter.ts';
 import { buildReportHtml, countRows, headline, regroupByScore, writeReport } from './report.ts';
 import { ALL_SOURCES } from './sources/index.ts';
+import { screenJobs } from './linksafety.ts';
 import type { Profile, Settings } from './types.ts';
 import type { DB } from './db.ts';
 
@@ -31,10 +32,11 @@ async function fetchAll(db: DB, profile: Profile, settings: Settings) {
     for (let src = queue.shift(); src; src = queue.shift()) {
       const t0 = Date.now();
       try {
-        const jobs = await Promise.race([
+        const fetched = await Promise.race([
           src.fetch(profile, settings),
           new Promise<never>((_, rej) => setTimeout(() => rej(new Error('took longer than 5 minutes, skipped')), 300_000).unref()),
         ]);
+        const jobs = screenJobs(fetched).kept; // scam text and unsafe links are never stored (src/linksafety.ts)
         const r = upsertJobs(db, jobs); // synchronous, so workers never write at the same time
         added += r.added;
         total += jobs.length;

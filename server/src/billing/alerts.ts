@@ -12,7 +12,8 @@ import type { ProviderCtx } from './types.ts';
 export const alertAddress = () => process.env.OWNER_ALERT_EMAIL?.trim() || 'hello@snidget.online';
 const DAILY_CAP = 40;
 
-export interface AlertOpts { everyMin?: number }
+/** area: the word in the subject tag and footer (default 'billing'; job reports use 'jobs'). */
+export interface AlertOpts { everyMin?: number; area?: string }
 
 /** Sends at most one alert per key every `everyMin` minutes (default 60). Never throws. Returns true when sent. */
 export async function ownerAlert(ctx: Pick<ProviderCtx, 'pool' | 'mailer' | 'log' | 'cfg'>, key: string, subject: string, lines: string[], o: AlertOpts = {}): Promise<boolean> {
@@ -31,12 +32,12 @@ export async function ownerAlert(ctx: Pick<ProviderCtx, 'pool' | 'mailer' | 'log
     const today = (await ctx.pool.query(`select count(*)::int n from public.email_log where kind = 'alert' and created_at > now() - interval '1 day'`)).rows[0].n;
     const before = Number(r.rows[0].before ?? 0);
     const text = [...lines, '', before ? `(${before} more like this were not emailed during the quiet period.)` : '',
-      `Alert key: ${key}. Sent at most once every ${everyMin} minutes.`, `Snidget billing, ${new Date().toISOString()}`].filter((l, i, a) => l || a[i - 1]).join('\n');
+      `Alert key: ${key}. Sent at most once every ${everyMin} minutes.`, `Snidget ${o.area ?? 'billing'}, ${new Date().toISOString()}`].filter((l, i, a) => l || a[i - 1]).join('\n');
     ctx.log?.(`OWNER ALERT: ${subject}`);
     if (!ctx.mailer || today >= DAILY_CAP) { console.error(`owner alert (not emailed${ctx.mailer ? ': daily cap' : ': no mailer'}): ${subject}`); return false; }
     const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!);
     const res = await sendEmail(ctx.pool, ctx.mailer, 'alert', null, {
-      to: alertAddress(), subject: `[Snidget billing] ${subject}`.slice(0, 200), text,
+      to: alertAddress(), subject: `[Snidget ${o.area ?? 'billing'}] ${subject}`.slice(0, 200), text,
       html: `<pre style="font:14px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap">${esc(text)}</pre>`,
     });
     return res.ok;

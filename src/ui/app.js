@@ -417,6 +417,7 @@ function renderJobs() {
     if (!b.dataset.reason) { REASON_OPEN.delete(b.dataset.id); renderJobs(); return; }
     sendVote(b.dataset.id, 'down', b.dataset.reason);
   }));
+  $$('#job-list [data-report]').forEach((b) => (b.onclick = () => reportJob(b.dataset.report)));
 }
 // ---------- job badges + thumbs up/down (docs/FEATURES-FEEDBACK-BADGES.md)
 // Badges come from the server (free text rules in src/pipeline/badges.ts), most valuable first, max 3.
@@ -441,6 +442,21 @@ function reasonRow(j) {
     <span>What was off? <small>Optional, one tap.</small></span>
     ${REASONS.map(([k, l]) => `<button type="button" class="chip-btn" data-reason="${k}" data-id="${esc(j.id)}" aria-pressed="${j.voteReason === k}">${l}</button>`).join('')}
     <button type="button" class="link" data-reason="" data-id="${esc(j.id)}">Skip</button></div>`;
+}
+// Report this job (online only, like the thumbs): gone from this user's list at once, for everyone after a few reports.
+function reportBtn(j) {
+  if (!('vote' in j)) return '';
+  return `<button type="button" class="link report-job" data-report="${esc(j.id)}" title="Report this job">Report</button>`;
+}
+async function reportJob(id) {
+  if (!confirm('Report this job? It will be removed from your list.')) return;
+  try {
+    await api('/api/jobs/report', { json: { jobId: id } });
+    JOBS = JOBS.filter((x) => x.id !== id);
+    renderJobs();
+    toast("Thanks for telling me. It won't show up again.");
+    refresh();
+  } catch (e) { toast(e.message); }
 }
 async function sendVote(id, vote, reason = null) {
   const j = JOBS.find((x) => x.id === id);
@@ -496,20 +512,21 @@ function jobCard(j) {
   return `<article class="card job ${SEEN.has(j.id) ? 'seen' : ''}">
     <div class="ring ${sc >= 70 ? 'hi' : sc >= 50 ? 'mid' : ''}" style="--p:${sc}" role="img" aria-label="Match score ${sc} of 100" title="Match score ${sc} of 100"><b>${sc}</b></div>
     <div class="body">
-      ${isNew ? '<span class="new">New</span>' : ''}<a class="title" data-open="${esc(j.id)}" href="${esc(safeUrl(j.url))}" target="_blank" rel="noopener">${esc(j.title)}</a>
+      ${isNew ? '<span class="new">New</span>' : ''}<a class="title" data-open="${esc(j.id)}" href="${esc(safeUrl(j.url))}" target="_blank" rel="noopener noreferrer">${esc(j.title)}</a>
       <div class="meta">${esc(j.company)} · ${shortLoc(j.location)} · via ${esc(srcLabel(j.source))}${j.foundAt ? ' · ' + esc(ago(j.foundAt)) : ''}</div>
       ${j.reasons ? `<div class="why"><b>Why it fits:</b> ${esc(j.reasons)}</div>` : ''}
       ${j.missing ? `<div class="meta">Might be missing: ${esc(j.missing)}</div>` : ''}
       ${badgeRow(badges)}
       <div class="tags">${tags}</div>
       <div class="actions">
-        ${j.status === 'drafted' ? '<a class="btn small" href="https://mail.google.com/mail/u/0/#drafts" target="_blank" rel="noopener">Open Gmail drafts</a>'
-          : mail ? `<a class="btn small" data-open="${esc(j.id)}" href="${esc(mail.gmail)}" target="_blank" rel="noopener" title="Opens a new Gmail message to ${esc(mail.to)} with your application text">Open in Gmail</a>
+        ${j.status === 'drafted' ? '<a class="btn small" href="https://mail.google.com/mail/u/0/#drafts" target="_blank" rel="noopener noreferrer">Open Gmail drafts</a>'
+          : mail ? `<a class="btn small" data-open="${esc(j.id)}" href="${esc(mail.gmail)}" target="_blank" rel="noopener noreferrer" title="Opens a new Gmail message to ${esc(mail.to)} with your application text">Open in Gmail</a>
              <a class="btn ghost small" data-open="${esc(j.id)}" href="${esc(mail.mailto)}" title="Opens your computer's email app instead">Other email app</a>
-             <a class="link" data-open="${esc(j.id)}" href="${esc(safeUrl(j.url))}" target="_blank" rel="noopener">See the job</a>`
-          : `<a class="btn small" data-open="${esc(j.id)}" href="${esc(safeUrl(applyHref))}" target="_blank" rel="noopener">Open &amp; apply</a>`}
+             <a class="link" data-open="${esc(j.id)}" href="${esc(safeUrl(j.url))}" target="_blank" rel="noopener noreferrer">See the job</a>`
+          : `<a class="btn small" data-open="${esc(j.id)}" href="${esc(safeUrl(applyHref))}" target="_blank" rel="noopener noreferrer">Open &amp; apply</a>`}
         ${markBtns}
         ${thumbs(j)}
+        ${reportBtn(j)}
       </div>
       ${j.vote === 'down' && REASON_OPEN.has(j.id) ? reasonRow(j) : ''}
       ${mail ? `<div class="meta mail-note">Check the text, <b>attach your CV</b>, then press Send.${mail.shortened ? ' The message was shortened to fit the link; paste the rest from My profile → Application email.' : ''}</div>` : ''}
