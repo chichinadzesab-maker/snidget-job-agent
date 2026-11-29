@@ -17,6 +17,9 @@ export async function maybeSendDigest(d: { pool: Pool; cfg: Config; mailer?: Mai
     `select s.email_report_to_self on_, p.name, coalesce(a.email, p.email) email from public.user_settings s
      join public.profiles p on p.id = s.user_id join auth.users a on a.id = s.user_id where s.user_id = $1`, [uid])).rows[0];
   if (!u || !u.on_ || !u.email) return 'off';
+  // The daily email is a paid perk (plans.allow_schedule; Free: no daily email).
+  const plan = (await d.pool.query('select allow_schedule from public.user_entitlements($1)', [uid])).rows[0];
+  if (plan && plan.allow_schedule === false) return 'off';
   const fits = rows.filter((r) => r.verdict === 'apply' && r.mark !== 'hidden').sort((a, b) => b.score - a.score);
   if (!fits.length) return 'no-fits';
   const maybes = rows.filter((r) => r.verdict === 'maybe' && r.mark !== 'hidden').length;

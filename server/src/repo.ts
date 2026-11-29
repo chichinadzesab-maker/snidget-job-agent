@@ -67,25 +67,57 @@ export async function addUsage(q: Q, uid: string, d: Partial<{ candidates: numbe
     [uid, d.candidates ?? 0, d.ai ?? 0, d.drafts ?? 0, d.sends ?? 0, d.inTok ?? 0, d.outTok ?? 0]);
 }
 
-/** Runs that count against plans.runs_per_day today (UTC day). A run only uses up the day when it found
- *  candidates or sent jobs to the AI (or is still running); empty, failed or canceled runs do not. */
+/** A search only uses up the plan when it found candidates or sent jobs to the AI (or is still running);
+ *  empty, failed or canceled searches do not. Used for the daily limit and the free lifetime limit. */
+const COUNTED_RUN = `(status = 'running' or (status = 'done' and (coalesce((stats->>'toAi')::int, 0) > 0 or coalesce((stats->>'candidates')::int, 0) > 0)))`;
+
+/** Runs that count against plans.runs_per_day today (UTC day). */
 export async function runsToday(q: Q, uid: string, exceptRunId?: number): Promise<number> {
   const r = await q.query(
-    `select count(*)::int n from public.runs where user_id = $1
-       and (status = 'running' or (status = 'done' and (coalesce((stats->>'toAi')::int, 0) > 0 or coalesce((stats->>'candidates')::int, 0) > 0)))
+    `select count(*)::int n from public.runs where user_id = $1 and ${COUNTED_RUN}
        and created_at >= date_trunc('day', now() at time zone 'utc') at time zone 'utc' and id <> coalesce($2, -1)`,
     [uid, exceptRunId ?? null]);
   return r.rows[0].n;
 }
 
-/** Friendly text for "daily run limit reached": says when the next run is possible (UTC midnight) and offers an upgrade. */
-export function runLimitMessage(planId: string, runsPerDay: number, now: Date = new Date()): string {
+/** Searches that count against plans.total_runs (Free: 3 in total). Counted since user_settings.free_searches_since
+ *  (0016: the release time for existing users, the sign-up time for new ones), whatever plan the user had then. */
+export async function searchesUsed(q: Q, uid: string, exceptRunId?: number): Promise<number> {
+  const r = await q.query(
+    `select count(*)::int n from public.runs where user_id = $1 and ${COUNTED_RUN}
+       and created_at >= coalesce((select free_searches_since from public.user_settings where user_id = $1), '-infinity'::timestamptz)
+       and id <> coalesce($2, -1)`,
+    [uid, exceptRunId ?? null]);
+  return r.rows[0].n;
+}
+
+/** Shown instead of a search when the free searches are used up (the app shows it as the paywall). */
+export function totalLimitMessage(total: number): string {
+  return `You've used your ${total} free searches. Pro searches for you twice a day, and your jobs stay right where they are.`;
+}
+
+/** null = this user may start a search now; otherwise why not (HTTP 429 text / canceled run reason).
+ *  code 'total' = free searches used up (lifetime), 'daily' = today's searches used up. */
+export async function searchBlock(q: Q, uid: string, plan: PlanRow, exceptRunId?: number): Promise<{ code: 'total' | 'daily'; message: string } | null> {
+  const used = plan.total_runs != null ? await searchesUsed(q, uid, exceptRunId) : 0;
+  if (plan.total_runs != null && used >= plan.total_runs) return { code: 'total', message: totalLimitMessage(plan.total_runs) };
+  if (await runsToday(q, uid, exceptRunId) >= plan.runs_per_day) {
+    return { code: 'daily', message: runLimitMessage(plan.id, plan.runs_per_day, new Date(), plan.total_runs != null ? plan.total_runs - used : null) };
+  }
+  return null;
+}
+
+/** Friendly text for "daily run limit reached": says when the next run is possible (UTC midnight) and offers an upgrade.
+ *  freeLeft: free searches still left in total (Free plan). */
+export function runLimitMessage(planId: string, runsPerDay: number, now: Date = new Date(), freeLeft: number | null = null): string {
   const next = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
   const mins = Math.max(1, Math.ceil((next - now.getTime()) / 60000));
   const h = Math.floor(mins / 60), m = mins % 60;
   const when = h >= 1 ? `about ${h} hour${h === 1 ? '' : 's'}${h < 3 && m >= 15 ? ` ${m} min` : ''}` : `${m} minute${m === 1 ? '' : 's'}`;
-  return `You've used ${runsPerDay === 1 ? "today's search" : `your ${runsPerDay} searches for today`}. Your next one is ready in ${when} (at midnight UTC). Your jobs stay right where they are.` +
-    (planId === 'free' ? ' Want more each day? You can upgrade any time on the Account tab.' : '');
+  const used = runsPerDay === 1 ? "today's search" : `your ${runsPerDay} searches for today`;
+  return `You've used ${used}. Your next one is ready in ${when} (at midnight UTC). Your jobs stay right where they are.` +
+    (freeLeft != null ? ` You have ${freeLeft} free search${freeLeft === 1 ? '' : 'es'} left.` : '') +
+    (planId === 'free' ? ' Want more? Pro searches twice a day. You can upgrade any time on the Account tab.' : '');
 }
 
 /** Jobs this user's AI has not judged and that are not waiting in an AI request.
@@ -180,16 +212,29 @@ export async function saveApplication(q: Q, uid: string, runId: number, jobId: s
   if (status === 'sent' || status === 'drafted') await track(q, 'job_applied', uid, { how: status });
 }
 
-/** Same rows as src/db.ts reportRows. runIds = null means all runs. */
+/** The user's good fits and maybes (apply/maybe), each with visible = may the API show its details.
+ *  Plans with results_per_run (Free: 20) show only the best N jobs of each search; the rest are counted but locked,
+ *  and their details never leave the server. The rule is applied when reading, so upgrading lifts it at once.
+ *  Jobs the user already acted on (a mark other than hidden, or an email drafted or sent) stay visible, so a tracker kept
+ *  on a paid plan does not vanish after a downgrade. Uses $1 = user id. */
+export const VISIBLE_MATCHES = `select r.*, (lim.n is null or r.rn <= lim.n
+      or exists (select 1 from public.marks k where k.user_id = r.user_id and k.job_id = r.job_id and k.mark <> 'hidden')
+      or exists (select 1 from public.applications a where a.user_id = r.user_id and a.job_id = r.job_id and a.status in ('drafted','sent'))) visible
+    from (select m.*, row_number() over (partition by m.run_id order by m.score desc nulls last, m.job_id) rn
+          from public.matches m where m.user_id = $1 and m.verdict in ('apply','maybe')) r
+    cross join (select results_per_run n from public.user_entitlements($1)) lim`;
+
+/** Same rows as src/db.ts reportRows. runIds = null means all runs. Only jobs the plan may show (VISIBLE_MATCHES). */
 export async function reportRows(q: Q, uid: string, runIds: number[] | null): Promise<ReportRow[]> {
   const r = await q.query(
-    `select j.*, m.score m_score, m.verdict m_verdict, m.eligibility m_elig, m.scam_risk m_scam, m.reasons m_reasons,
+    `with v as (${VISIBLE_MATCHES})
+     select j.*, m.score m_score, m.verdict m_verdict, m.eligibility m_elig, m.scam_risk m_scam, m.reasons m_reasons,
             m.missing m_missing, m.run_id m_run, m.created_at m_created, a.channel a_channel, a.status a_status,
             a.target a_target, k.mark k_mark
-     from public.matches m join public.jobs j on j.id = m.job_id
+     from v m join public.jobs j on j.id = m.job_id
      left join public.applications a on a.user_id = m.user_id and a.job_id = m.job_id
      left join public.marks k on k.user_id = m.user_id and k.job_id = m.job_id
-     where m.user_id = $1 and m.verdict in ('apply','maybe') and ($2::bigint[] is null or m.run_id = any($2::bigint[]))
+     where m.visible and ($2::bigint[] is null or m.run_id = any($2::bigint[]))
      order by m.score desc limit 3000`,
     [uid, runIds]);
   return r.rows.map((x) => ({
@@ -197,6 +242,12 @@ export async function reportRows(q: Q, uid: string, runIds: number[] | null): Pr
     reasons: x.m_reasons ?? '', missing: x.m_missing ?? '', channel: x.a_channel, status: x.a_status, target: x.a_target,
     runId: x.m_run, mark: x.k_mark, foundAt: x.m_created instanceof Date ? x.m_created.toISOString() : x.m_created,
   }));
+}
+
+/** true when this job is one of the user's matches that the plan keeps locked (Free: beyond the 20 best of its search). */
+export async function isLockedMatch(q: Q, uid: string, jobId: string): Promise<boolean> {
+  const r = await q.query(`with v as (${VISIBLE_MATCHES}) select 1 from v where job_id = $2 and not visible`, [uid, jobId]);
+  return !!r.rowCount;
 }
 
 /** minScore: the user's minimum match score; "apply" below it counts as a maybe (isGoodFit in src/report.ts). */
@@ -211,14 +262,20 @@ async function jobsInDb(q: Q): Promise<number> {
   return n;
 }
 
+/** Counts for Home. fits/maybes count only jobs the plan shows; locked = good fits and maybes found but kept
+ *  locked by the plan (Free: beyond the 20 best of each search), shown as "+N more" in the app. */
 export async function totals(q: Q, uid: string, minScore = 0) {
   const [r, jobs] = await Promise.all([q.query(
-    `select (select count(*)::int from public.matches where user_id = $1 and verdict <> 'filtered') evaluated,
-       (select count(*)::int from public.matches where user_id = $1 and verdict = 'apply' and coalesce(score, 0) >= $2) fits,
-       (select count(*)::int from public.matches where user_id = $1 and (verdict = 'maybe' or (verdict = 'apply' and coalesce(score, 0) < $2))) maybes,
+    `with v as (${VISIBLE_MATCHES})
+     select (select count(*)::int from public.matches where user_id = $1 and verdict <> 'filtered') evaluated,
+       (select count(*)::int from v where visible and verdict = 'apply' and coalesce(score, 0) >= $2) fits,
+       (select count(*)::int from v where visible and (verdict = 'maybe' or (verdict = 'apply' and coalesce(score, 0) < $2))) maybes,
+       (select count(*)::int from v where not visible and verdict = 'apply' and coalesce(score, 0) >= $2) locked_fits,
+       (select count(*)::int from v where not visible and (verdict = 'maybe' or (verdict = 'apply' and coalesce(score, 0) < $2))) locked_maybes,
        (select count(*)::int from public.applications where user_id = $1 and status in ('drafted','sent')) drafted`, [uid, minScore]), jobsInDb(q)]);
   const t = r.rows[0];
-  return { jobsInDb: jobs, evaluated: t.evaluated, fits: t.fits, maybes: t.maybes, drafted: t.drafted };
+  return { jobsInDb: jobs, evaluated: t.evaluated, fits: t.fits, maybes: t.maybes, drafted: t.drafted,
+    locked: { fits: t.locked_fits, maybes: t.locked_maybes } };
 }
 
 export async function runLog(q: Q, runId: number, uid: string, message: string, level: 'info' | 'warn' | 'error' = 'info') {

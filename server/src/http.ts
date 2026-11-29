@@ -18,7 +18,7 @@ import { entitledNow, processEvent } from './billing/core.ts';
 import { checkoutFailureMessage, confirmReturn, recordConsent, requireConsent } from './billing/checkout.ts';
 import { createWebhookGuard, MAX_WEBHOOK_BYTES, type WebhookGuard } from './billing/guard.ts';
 import { startBillingJobs } from './billing/jobs.ts';
-import { addUsage, planFor, rateLimit, runLimitMessage, reportRows, runsToday, totals, usageToday } from './repo.ts';
+import { addUsage, isLockedMatch, planFor, rateLimit, reportRows, runsToday, searchBlock, searchesUsed, totals, usageToday, VISIBLE_MATCHES } from './repo.ts';
 import type { AuthAdmin, Storage } from './storage.ts';
 import { checkUnsubscribe, loginEmail, sendEmail, type Mailer } from './email.ts';
 import { canSendLogin } from './budget.ts';
@@ -223,8 +223,10 @@ export function createApp(d: AppDeps): http.RequestListener {
         selfCancel: !preview && sub.provider === 'paypal' && (sub.status === 'active' || sub.status === 'past_due') && !sub.cancel_at_period_end && !!sub.provider_subscription_id,
         // Open payment dispute: paid features are paused until it ends (billing/core.ts).
         disputed: !!sub.disputed_at } : null,
-      usage: { day: new Date().toISOString().slice(0, 10), candidates: usage.candidates, aiJobs: usage.ai_jobs, drafts: usage.drafts, sends: usage.sends, runs: await runsToday(pool, u.id) },
-      features: { digest: !!d.mailer, gmail: cfg.gmail.enabled && plan.allow_gmail, gmailSending: cfg.gmail.enabled && cfg.gmail.sendEnabled && plan.allow_gmail, billing: preview || enabledProviders(cfg).length > 0 },
+      usage: { day: new Date().toISOString().slice(0, 10), candidates: usage.candidates, aiJobs: usage.ai_jobs, drafts: usage.drafts, sends: usage.sends, runs: await runsToday(pool, u.id),
+        // Free: searches used of plan.totalRuns (lifetime); null on plans without a total limit.
+        searchesUsed: plan.total_runs != null ? await searchesUsed(pool, u.id) : null },
+      features: { digest: !!d.mailer, schedule: plan.allow_schedule !== false, gmail: cfg.gmail.enabled && plan.allow_gmail, gmailSending: cfg.gmail.enabled && cfg.gmail.sendEnabled && plan.allow_gmail, billing: preview || enabledProviders(cfg).length > 0 },
     };
   }
 
@@ -245,6 +247,7 @@ export function createApp(d: AppDeps): http.RequestListener {
     const cv = (await pool.query('select 1 from public.cv_files where user_id = $1 and is_active', [u.id])).rowCount;
     const last = (await pool.query(`select finished_at, stats from public.runs where user_id = $1 and status = 'done' order by id desc limit 1`, [u.id])).rows[0];
     const report = (await pool.query('select 1 from public.daily_summaries where user_id = $1 limit 1', [u.id])).rowCount;
+    const sched = plan.allow_schedule !== false; // daily automatic search + daily email (paid plans)
     return {
       hosted: true,
       profileId: u.id,
@@ -258,12 +261,13 @@ export function createApp(d: AppDeps): http.RequestListener {
         name: s.name, label: s.label, group: s.group ?? 'Other job sites', homepage: s.homepage,
         sites: s.siteCount?.(settings) ?? 1, needsKey: !!s.needsKey,
       })),
-      schedule: { on: !srow.paused, nextRun: srow.paused ? null : `daily at ${String(srow.run_hour).padStart(2, '0')}:00 (${srow.timezone})`, hour: srow.run_hour, timezone: srow.timezone },
+      // Free: no daily automatic search (a Pro perk); a schedule saved earlier simply does not run (allowed: false).
+      schedule: { on: !srow.paused && sched, allowed: sched, nextRun: srow.paused || !sched ? null : `daily at ${String(srow.run_hour).padStart(2, '0')}:00 (${srow.timezone})`, hour: srow.run_hour, timezone: srow.timezone },
       totals: await totals(pool, u.id, settings.limits.minScore),
       lastRun: last ? { finishedAt: last.finished_at, stats: last.stats } : null,
       hasReport: !!report,
       // Online: "email me" = the daily digest email (not Gmail). available=false when no email provider is set up.
-      digest: { available: !!d.mailer, on: settings.emailReportToSelf },
+      digest: { available: !!d.mailer, allowed: sched, on: settings.emailReportToSelf && sched },
       me: await me(u),
     };
   }
@@ -288,7 +292,9 @@ export function createApp(d: AppDeps): http.RequestListener {
       profile: (await q('select * from public.profiles where id = $1'))[0],
       settings: (await q('select * from public.user_settings where user_id = $1'))[0],
       subscription: (await q('select plan_id, status, provider, current_period_end, cancel_at_period_end, created_at from public.subscriptions where user_id = $1'))[0],
-      matches: await q(`select m.*, j.title, j.company, j.url from public.matches m join public.jobs j on j.id = m.job_id where m.user_id = $1 and m.verdict <> 'filtered'`),
+      // Locked jobs (Free: beyond the 20 best of a search) are left out here too, like everywhere else.
+      matches: await q(`select m.*, j.title, j.company, j.url from public.matches m join public.jobs j on j.id = m.job_id
+        where m.user_id = $1 and (m.verdict = 'skip' or m.job_id in (select v.job_id from (${VISIBLE_MATCHES}) v where v.visible))`),
       applications: await q('select * from public.applications where user_id = $1'),
       marks: await q('select * from public.marks where user_id = $1'),
       matchFeedback: await q('select job_id, vote, reason, title, company, location, created_at from public.match_feedback where user_id = $1'),
@@ -668,6 +674,8 @@ export function createApp(d: AppDeps): http.RequestListener {
         if (![null, 'applied', 'interviewing', 'offer', 'rejected', 'hidden'].includes(mark)) throw new HttpError(400, 'Bad mark');
         // Job ids look like "source:id"; refuse control characters (Postgres rejects NUL) and absurd lengths.
         if (typeof jobId !== 'string' || !/^[^\u0000-\u001f\u007f]{1,300}$/.test(jobId)) throw new HttpError(400, 'Bad job');
+        // A locked job (Free: beyond the 20 best of its search) can't be marked: a mark would unlock it.
+        if (mark && await isLockedMatch(pool, uid, jobId)) throw new HttpError(404, 'Job not found');
         if (!mark) await pool.query('delete from public.marks where user_id = $1 and job_id = $2', [uid, jobId]);
         else {
           const r = await pool.query(`insert into public.marks (user_id, job_id, mark) select $1, id, $3 from public.jobs where id = $2
@@ -763,7 +771,9 @@ export function createApp(d: AppDeps): http.RequestListener {
         const open = await pool.query(`select 1 from public.runs where user_id = $1 and status in ('queued','running')`, [uid]);
         if (open.rowCount) throw new HttpError(409, 'Already running');
         const plan = await planFor(pool, uid);
-        if (await runsToday(pool, uid) >= plan.runs_per_day) throw new HttpError(429, runLimitMessage(plan.id, plan.runs_per_day));
+        // Free: 3 searches in total (1 a day); Pro: 2 a day; Max: 3 a day (plans table, 0016).
+        const block = await searchBlock(pool, uid, plan);
+        if (block) throw new HttpError(429, block.message, { limit: block.code });
         if (!(await rateLimit(pool, uid, 'run', 1, cfg.runNowCooldownMin * 60))) throw new HttpError(429, `Please wait ${cfg.runNowCooldownMin} minutes between searches. New jobs need a moment to show up anyway.`);
         // A double click must not queue two runs: the insert itself checks again, under a per-user try-lock (never waits),
         // so two requests that passed the checks above at the same moment cannot both insert.
@@ -781,6 +791,7 @@ export function createApp(d: AppDeps): http.RequestListener {
         const { time, timezone } = await json();
         const mm = String(time ?? '').match(/^(\d{1,2}):(\d{2})$/);
         if (!mm || Number(mm[1]) > 23 || Number(mm[2]) > 59) throw new HttpError(400, 'Time like 10:00');
+        if ((await planFor(pool, uid)).allow_schedule === false) throw new HttpError(403, 'The daily automatic search comes with Pro. Until then, press Find jobs now whenever you like.', { limit: 'schedule' });
         let tz: string | null = null;
         if (timezone) {
           try { new Intl.DateTimeFormat('en-US', { timeZone: String(timezone) }); tz = String(timezone); } catch { throw new HttpError(400, 'Unknown time zone'); }

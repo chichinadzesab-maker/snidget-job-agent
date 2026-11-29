@@ -30,6 +30,11 @@ export async function newUser(pg: LocalPg, email: string, name = ''): Promise<st
   return r.rows[0].id;
 }
 
+/** Puts a user on a plan ('free' | 'basic' = Pro | 'pro' = Max), as an active subscription. */
+export async function setPlan(pg: LocalPg, uid: string, planId: 'free' | 'basic' | 'pro') {
+  await pg.pool.query(`update public.subscriptions set plan_id = $2, status = 'active' where user_id = $1`, [uid, planId]);
+}
+
 /** Fills a profile so the prefilter finds candidates. */
 export async function fillProfile(pg: LocalPg, uid: string, roles: string[], skills: string[]) {
   await pg.pool.query(`update public.profiles set name = 'Test', country = 'United States', target_roles = $2, search_terms = $2,

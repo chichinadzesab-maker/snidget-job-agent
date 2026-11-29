@@ -10,6 +10,9 @@ export interface PlanRow {
   id: string; name: string; price_cents: number;
   max_candidates_per_day: number; max_ai_jobs_per_day: number; max_drafts_per_day: number;
   max_sends_per_day: number; allow_gmail: boolean; allow_custom_sources: boolean; runs_per_day: number;
+  /** 0016. null/undefined = no limit. total_runs: searches in total (Free: 3); results_per_run: jobs shown per search
+   *  (Free: 20, the rest locked); allow_schedule: daily automatic search + daily email (Free: false). */
+  total_runs?: number | null; results_per_run?: number | null; allow_schedule?: boolean;
 }
 export interface UsageRow { candidates: number; ai_jobs: number; drafts: number; sends: number }
 
@@ -176,5 +179,6 @@ export function planOut(p: PlanRow) {
     id: p.id, name: p.name, priceCents: p.price_cents, maxCandidatesPerDay: p.max_candidates_per_day,
     maxAiJobsPerDay: p.max_ai_jobs_per_day, maxDraftsPerDay: p.max_drafts_per_day, maxSendsPerDay: p.max_sends_per_day,
     allowGmail: p.allow_gmail, allowCustomSources: p.allow_custom_sources, runsPerDay: p.runs_per_day,
+    totalRuns: p.total_runs ?? null, resultsPerRun: p.results_per_run ?? null, allowSchedule: p.allow_schedule !== false,
   };
 }

@@ -521,3 +521,15 @@ h3{font-weight:750}
 .plan .renew.done .tick{display:none}
 .plan .renew:not(.done){color:var(--mut)}
 dialog.confirm-cancel p{line-height:1.5;max-width:460px}
+
+/* ---------- Free plan limits (0016): locked-jobs teaser, paywall, Pro-only schedule */
+.pro-tag{display:inline-flex;align-items:center;height:18px;font:600 .64rem/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;padding:0 7px;border-radius:99px;background:var(--c1-soft);color:var(--c1);vertical-align:2px;margin-left:4px}
+.locked-teaser{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-top:12px;border:1px dashed var(--line3);background:linear-gradient(120deg,var(--c1-soft),var(--c2-soft)),var(--card)}
+.locked-teaser .lt-txt{flex:1 1 240px;min-width:0}
+.locked-teaser b{font-family:var(--display);font-size:1.05rem;letter-spacing:-.01em}
+.locked-teaser p{margin:4px 0 0;color:var(--mut);font-size:.88rem}
+.paywall{display:flex;flex-direction:column;align-items:flex-start;gap:12px;max-width:520px}
+.paywall p{margin:0;color:var(--mut);line-height:1.5}
+.paywall p b{display:block;color:var(--text);font-size:1.02rem;margin-bottom:2px}
+#sched-card.pro-only input,#sched-card.pro-only .btn{opacity:.5;cursor:not-allowed}
+@media (max-width:560px){.locked-teaser .btn,.paywall .btn{width:100%}}

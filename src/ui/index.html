@@ -9,7 +9,7 @@
 <!-- Written by script (not plain tags) so the browser never fetches the files from the wrong folder first. -->
 <script src="/app/ui/a.js" defer></script>
 <script>window.UI_BASE = /^\/app(\/|$)/.test(location.pathname) ? '/app/' : '/';
-document.write('<base href="' + UI_BASE + '"><link rel="stylesheet" href="' + UI_BASE + 'ui/tokens.css?v=20261128b"><link rel="stylesheet" href="' + UI_BASE + 'ui/app.css?v=20261128b">');
+document.write('<base href="' + UI_BASE + '"><link rel="stylesheet" href="' + UI_BASE + 'ui/tokens.css?v=20261129a"><link rel="stylesheet" href="' + UI_BASE + 'ui/app.css?v=20261129a">');
 try { var t = localStorage.getItem('scoutly.theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
 <link rel="icon" href="/favicon.svg?v=3" type="image/svg+xml">
 </head>
@@ -295,7 +295,7 @@ try { var t = localStorage.getItem('scoutly.theme'); if (t) document.documentEle
 
 <div id="toast" role="status" aria-live="polite"></div>
 <script>window.TOKEN = '__TOKEN__';</script>
-<script>['compose', 'app', 'onboarding', 'hosted', 'flight'].forEach(function (n) { document.write('<script src="' + UI_BASE + 'ui/' + n + '.js?v=20261128b"><\/script>'); });</script>
+<script>['compose', 'app', 'onboarding', 'hosted', 'flight'].forEach(function (n) { document.write('<script src="' + UI_BASE + 'ui/' + n + '.js?v=20261129a"><\/script>'); });</script>
 <script>boot();</script>
 </body>
 </html>

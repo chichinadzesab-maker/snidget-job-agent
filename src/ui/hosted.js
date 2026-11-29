@@ -22,7 +22,7 @@ const Hosted = {
 
   /** Called with /api/state. Only the online version sends hosted:true (and "me"). */
   enable(state) {
-    if (this.on && state?.me) { this.me = state.me; this.renderPlanBox(); return; } // fresh usage after each refresh
+    if (this.on && state?.me) { this.me = state.me; this.renderPlanBox(); this.applyPlan(state); return; } // fresh usage after each refresh
     if (this.on || !state?.hosted) return;
     this.on = true; this.me = state.me || { plan: {}, usage: {}, user: {} };
     document.documentElement.classList.add('hosted');
@@ -30,12 +30,7 @@ const Hosted = {
     $('#ai-card').hidden = true;
     $('#sched-card .hint').textContent = 'I search every day at this hour in your time zone, even when your computer is off.';
     this.renderPlanBox();
-    // Online, "email me" is the daily digest (sent by us, not from the user's Gmail).
-    const rt = $('#report-toggle-text');
-    if (rt) rt.innerHTML = state.digest?.available
-      ? 'Email me once a day when I find good fits <small class="hint" style="font-weight:400">(top 5, one click to unsubscribe)</small>'
-      : 'Daily email <small class="hint" style="font-weight:400">(coming soon)</small>';
-    if (!state.digest?.available) $('#report-toggle input')?.setAttribute('disabled', '');
+    this.applyPlan(state);
     // Gmail drafts / sending need Google's verification: until the server turns them on, offer only the Gmail button mode.
     if (!this.me.features?.gmailSending) $$('#apply-mode option').forEach((o) => { if (o.value !== 'show') { o.disabled = true; o.textContent += ' (coming soon)'; } });
     const q = new URLSearchParams(location.search);
@@ -52,6 +47,62 @@ const Hosted = {
     if (q.get('checkout') === 'cancel') setTimeout(() => toast('Checkout closed. Nothing was charged.'), 400);
     if (q.has('gmail') || q.has('checkout')) history.replaceState(null, '', location.pathname + location.hash);
   },
+  /** Plan-dependent bits of the app, refreshed with every /api/state: the daily email toggle and the schedule card
+   *  (paid perks since 0016), and the paywall once the free searches are used up. */
+  applyPlan(state) {
+    const rt = $('#report-toggle-text'), rin = $('#report-toggle input');
+    const proTag = '<span class="pro-tag">Pro</span>';
+    // Online, "email me" is the daily digest (sent by us, not from the user's Gmail).
+    if (rt) rt.innerHTML = !state.digest?.available
+      ? 'Daily email <small class="hint" style="font-weight:400">(coming soon)</small>'
+      : state.digest.allowed === false
+        ? `Email me once a day when I find good fits ${proTag} <small class="hint" style="font-weight:400">(comes with Pro, together with the daily search)</small>`
+        : 'Email me once a day when I find good fits <small class="hint" style="font-weight:400">(top 5, one click to unsubscribe)</small>';
+    if (rin) rin.disabled = !state.digest?.available || state.digest.allowed === false;
+    const card = $('#sched-card');
+    if (card) {
+      const locked = state.schedule?.allowed === false;
+      card.classList.toggle('pro-only', locked);
+      $$('#sched-time,#sched-on,#sched-off', card).forEach((el) => (el.disabled = locked));
+      let up = $('#sched-up', card);
+      if (locked && !up) {
+        up = document.createElement('p'); up.id = 'sched-up'; up.className = 'note';
+        up.innerHTML = 'The daily search (and the daily email with your best fits) comes with Pro. <button type="button" class="link" data-up>See plans</button>';
+        card.appendChild(up);
+        up.querySelector('[data-up]').onclick = () => this.upgrade('Let me search for you every day.');
+      }
+      if (up) up.hidden = !locked;
+      $('#sched-card .hint').textContent = locked
+        ? 'On Pro I search every day at this hour in your time zone, even when your computer is off.'
+        : 'I search every day at this hour in your time zone, even when your computer is off.';
+      if (locked) $('#sched-status').innerHTML = proTag;
+    }
+    this.paywall();
+  },
+  /** Free searches left in total (null = no total limit on this plan). */
+  searchesLeft() {
+    const p = this.me?.plan || {}, u = this.me?.usage || {};
+    return p.totalRuns ? Math.max(0, p.totalRuns - (u.searchesUsed || 0)) : null;
+  },
+  usedUpMessage() {
+    return `You've used your ${this.me?.plan?.totalRuns || 3} free searches. Pro searches for you twice a day.`;
+  },
+  /** After the last free search: a friendly paywall on Home instead of the "Find jobs now" button. */
+  paywall() {
+    const out = this.searchesLeft() === 0;
+    const run = $('#run-btn'), more = $('#jobs-run');
+    let pw = $('#paywall');
+    if (out && !pw && run) {
+      pw = document.createElement('div'); pw.id = 'paywall'; pw.className = 'paywall';
+      pw.innerHTML = `<p><b>${esc(this.usedUpMessage())}</b> Every good fit I found stays right here.</p><button class="btn big" type="button" data-up>See Pro plans</button>`;
+      run.after(pw);
+      pw.querySelector('[data-up]').onclick = () => this.upgrade(this.usedUpMessage());
+    }
+    if (pw) pw.hidden = !out;
+    if (run) run.hidden = out;
+    if (more) more.textContent = out ? 'Get more searches' : 'Look for more';
+    document.documentElement.classList.toggle('free-used-up', out);
+  },
   signedOut() { location.href = '/login?next=' + encodeURIComponent(location.pathname + location.hash); },
   async reloadMe() { try { this.me = await api('/api/me'); this.renderPlanBox(); } catch {} return this.me; },
 
@@ -67,7 +118,7 @@ const Hosted = {
     box.innerHTML = `<div class="plan-box"><div class="plan-top"><span class="plan-badge ${paid ? 'paid' : ''}">${esc(p.name || 'Free')}</span>
       ${paid ? '' : '<button class="link" id="plan-up" type="button">Upgrade</button>'}</div>
       ${this.meter('Jobs I read today', u.aiJobs || 0, p.maxAiJobsPerDay)}
-      ${this.meter('Searches today', u.runs || 0, p.runsPerDay)}</div>`;
+      ${p.totalRuns ? this.meter('Free searches', Math.min(u.searchesUsed || 0, p.totalRuns), p.totalRuns) : this.meter('Searches today', u.runs || 0, p.runsPerDay)}</div>`;
     $('#plan-up')?.addEventListener('click', () => this.upgrade());
   },
 
@@ -77,11 +128,13 @@ const Hosted = {
   },
   planList(plans, current) {
     const gm = !!this.me?.features?.gmailSending; // Gmail drafts/sending are only advertised once they are really live
+    // Same words as the landing pricing and the Help limits table (site/index.html, site/help.html).
     const perks = (p) => [
+      p.totalRuns ? `${p.totalRuns} free searches` : p.runsPerDay ? `${p.runsPerDay} full search${p.runsPerDay === 1 ? '' : 'es'} a day` : '',
+      p.resultsPerRun ? `Top ${p.resultsPerRun} matches per search` : 'Every match, no cap',
+      p.allowSchedule ? 'Daily automatic search + email' : '',
       p.maxAiJobsPerDay ? `${p.maxAiJobsPerDay} jobs read by AI a day` : '',
-      p.runsPerDay ? `${p.runsPerDay} full search${p.runsPerDay === 1 ? '' : 'es'} a day` : '',
       'One-click "Open in Gmail" emails',
-      'Daily email with your best fits',
       'Tracker for jobs you applied to',
       gm && p.allowGmail ? `Gmail drafts${p.maxSendsPerDay ? ' and sending' : ''}` : '',
       gm && p.maxDraftsPerDay ? `Up to ${p.maxDraftsPerDay} drafts a day` : '',
@@ -235,8 +288,10 @@ const Hosted = {
           <h2>Plan <span class="plan-badge ${paid ? 'paid' : ''}">${esc(disputed ? 'Paused' : p.name || 'Free')}</span></h2>
           <p class="hint" style="margin-top:0">${status}</p>
           ${this.meter('Jobs I read today', u.aiJobs || 0, p.maxAiJobsPerDay)}
-          ${this.meter('Runs today', u.runs || 0, p.runsPerDay)}
-          <p class="note" style="margin:0 0 8px">Daily limits start fresh tomorrow. <button type="button" class="q" data-hint="Your plan sets how many jobs I can read and how many full searches I can do each day. Good fits you already have are never taken away." aria-label="What are daily limits?">?</button></p>
+          ${p.totalRuns ? this.meter('Free searches used', Math.min(u.searchesUsed || 0, p.totalRuns), p.totalRuns) : this.meter('Searches today', u.runs || 0, p.runsPerDay)}
+          ${p.totalRuns
+            ? `<p class="note" style="margin:0 0 8px">Free comes with ${p.totalRuns} searches in total (one a day), and each shows your top ${p.resultsPerRun || 20} matches. Pro searches twice a day, shows every match and searches for you automatically.</p>`
+            : '<p class="note" style="margin:0 0 8px">Daily limits start fresh tomorrow. <button type="button" class="q" data-hint="Your plan sets how many jobs I can read and how many full searches I can do each day. Good fits you already have are never taken away." aria-label="What are daily limits?">?</button></p>'}
           ${u.drafts ? this.meter('Drafts today', u.drafts, p.maxDraftsPerDay) : ''}
           <div class="btns" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px">
             ${disputed ? '' : `<button class="btn" id="acc-up">${paid ? 'Change plan' : 'See plans'}</button>`}

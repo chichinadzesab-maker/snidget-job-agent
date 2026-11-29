@@ -10,7 +10,7 @@ import type { Config } from './config.ts';
 import { tx, type Pool } from './db.ts';
 import { hoursSinceFetch, sharedFetch } from './fetch.ts';
 import { clampToPlan, prefilterHash, profileFromRow, settingsFromRow } from './mappers.ts';
-import { addUsage, pendingJobs, planFor, queueMax, reportRows, runLog, runLimitMessage, runsToday, saveQueue, usageToday } from './repo.ts';
+import { addUsage, pendingJobs, planFor, queueMax, reportRows, runLog, saveQueue, searchBlock, usageToday } from './repo.ts';
 import { aiBudgetState } from './budget.ts';
 import type { Storage } from './storage.ts';
 import { maybeSendDigest } from './digest.ts';
@@ -50,6 +50,8 @@ export async function enqueueScheduled(pool: Pool): Promise<number> {
       select s.user_id, s.run_hour, coalesce((select name from tz where tz.name = s.timezone), 'UTC') zone
       from public.user_settings s join public.profiles p on p.id = s.user_id
       where not s.paused and p.onboarding_done
+        -- the daily automatic search is a paid perk (plans.allow_schedule; Free: off, a saved schedule simply waits)
+        and (select e.allow_schedule from public.user_entitlements(s.user_id) e)
     )
     insert into public.runs (user_id, status, trigger)
     select u.user_id, 'queued', 'schedule' from u
@@ -111,9 +113,11 @@ export async function prepareRun(d: WorkerDeps, run: any) {
   const uid = run.user_id;
   const u = await loadUser(d, uid);
   if (!u) return finish(d.pool, run.id, 'canceled', 'Account not found', {});
-  if (await runsToday(d.pool, uid, run.id) >= u.plan.runs_per_day) {
-    return finish(d.pool, run.id, 'canceled', runLimitMessage(u.plan.id, u.plan.runs_per_day), {});
+  if (run.trigger === 'schedule' && u.plan.allow_schedule === false) {
+    return finish(d.pool, run.id, 'canceled', 'The daily automatic search comes with Pro.', {});
   }
+  const block = await searchBlock(d.pool, uid, u.plan, run.id); // daily limit, and Free's 3 searches in total
+  if (block) return finish(d.pool, run.id, 'canceled', block.message, {});
   const p = u.profile;
   if (!p.targetRoles.length && !p.searchTerms.length && !p.skills.length) {
     return finish(d.pool, run.id, 'failed', 'Your profile is empty. Upload your CV or add job titles first.', {});

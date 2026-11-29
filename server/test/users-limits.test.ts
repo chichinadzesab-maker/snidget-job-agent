@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { clampToPlan, settingsFromRow, settingsToRow, type PlanRow } from '../src/mappers.ts';
 import { claimRuns, enqueueScheduled, prepareRun } from '../src/worker.ts';
-import { fakeJobs, fillProfile, mockBatchBackend, memStorage, newUser, startLocalPg, testConfig, type LocalPg } from './helpers.ts';
+import { fakeJobs, fillProfile, mockBatchBackend, memStorage, newUser, setPlan, startLocalPg, testConfig, type LocalPg } from './helpers.ts';
 import { upsertJobs } from '../src/repo.ts';
 
 let pg: LocalPg;
@@ -113,6 +113,7 @@ test('scheduler queues one run per user when their local hour has come', async (
   await fillProfile(pg, b, ['x'], []);
   await pg.pool.query(`update public.user_settings set run_hour = 0, timezone = 'America/New_York' where user_id = $1`, [a]);
   await pg.pool.query(`update public.user_settings set paused = true where user_id = $1`, [b]);
+  await setPlan(pg, a, 'basic'); await setPlan(pg, b, 'basic'); // the daily automatic search is a paid perk (0016)
   await enqueueScheduled(pg.pool);
   await enqueueScheduled(pg.pool); // twice: still one
   const n = async (u: string) => (await pg.pool.query(`select count(*)::int n from public.runs where user_id = $1 and trigger = 'schedule'`, [u])).rows[0].n;

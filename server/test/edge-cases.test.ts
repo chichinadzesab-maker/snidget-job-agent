@@ -8,7 +8,7 @@ import { signHs256 } from '../src/jwt.ts';
 import { signPaddle } from '../src/paddle.ts';
 import { upsertJobs } from '../src/repo.ts';
 import { claimRuns, enqueueScheduled, prepareRun, workerCycle, type WorkerDeps } from '../src/worker.ts';
-import { fakeJobs, fillProfile, makePdf, memStorage, newUser, startApi, startLocalPg, testConfig, TEST_JWT_SECRET, TEST_WEBHOOK_SECRET, type LocalPg } from './helpers.ts';
+import { fakeJobs, fillProfile, makePdf, memStorage, newUser, setPlan, startApi, startLocalPg, testConfig, TEST_JWT_SECRET, TEST_WEBHOOK_SECRET, type LocalPg } from './helpers.ts';
 
 // Edge cases a real customer (or a bad day) can produce. Each test names the situation.
 
@@ -243,13 +243,16 @@ test('Paddle webhook with an unknown price id never changes a paying customer\'s
 });
 
 // ------------------------------------------------------------------ Max plan
-test('Max plan (id "pro", $23.99): bigger AI allowance, 2 runs a day, limits stay inside the plan', async () => {
+test('Max plan (id "pro", $23.99): bigger AI allowance, 3 runs a day, limits stay inside the plan', async () => {
   const uid = await newUser(pg, 'maxplan@example.com');
   await fillProfile(pg, uid, ['data analyst', 'python developer', 'marketing manager', 'graphic designer', 'customer support agent', 'backend engineer', 'content writer'], ['python']);
   await q(`update public.subscriptions set plan_id = 'pro', status = 'active' where user_id = $1`, [uid]);
   const ent = (await q('select * from public.user_entitlements($1)', [uid])).rows[0];
   assert.equal(ent.id, 'pro');
-  assert.equal(ent.runs_per_day, 2);
+  assert.equal(ent.runs_per_day, 3);
+  assert.equal(ent.total_runs, null, 'no total limit on Max');
+  assert.equal(ent.results_per_run, null, 'Max sees every job it finds');
+  assert.equal(ent.allow_schedule, true);
   assert.ok(ent.max_ai_jobs_per_day >= 600);
   assert.equal(ent.allow_gmail, true);
 
@@ -270,9 +273,11 @@ test('Max plan (id "pro", $23.99): bigger AI allowance, 2 runs a day, limits sta
   const second = await next('mx2');
   assert.notEqual(second.row.status, 'canceled', 'a second run the same day is allowed on Max');
   const third = await next('mx3');
-  assert.equal(third.row.status, 'canceled', 'but not a third');
-  assert.match(third.row.error, /used your 2 searches for today/);
-  assert.ok(!/upgrade/i.test(third.row.error), 'the top plan is not told to upgrade');
+  assert.notEqual(third.row.status, 'canceled', 'a third run the same day is allowed on Max');
+  const fourth = await next('mx4');
+  assert.equal(fourth.row.status, 'canceled', 'but not a fourth');
+  assert.match(fourth.row.error, /used your 3 searches for today/);
+  assert.ok(!/upgrade/i.test(fourth.row.error), 'the top plan is not told to upgrade');
 
   // the settings API clamps to Max, not to Free
   const api = await startApi(pg, testConfig());
@@ -293,6 +298,7 @@ test('time zones: a run at the user\'s local midnight is queued once per LOCAL d
   for (const zone of ['Pacific/Kiritimati', 'Pacific/Pago_Pago', 'Asia/Kolkata', 'America/St_Johns', 'UTC', 'Not/AZone']) {
     const uid = await newUser(pg, `tz-${zone.replace(/\W/g, '')}@example.com`);
     await fillProfile(pg, uid, ['x'], []);
+    await setPlan(pg, uid, 'basic'); // the daily automatic search is a paid perk (0016)
     // run hour 0 = local midnight: always due once the local day has started
     await q(`update public.user_settings set run_hour = 0, timezone = $2 where user_id = $1`, [uid, zone]);
     const zn = zone === 'Not/AZone' ? 'UTC' : zone; // an unknown zone name falls back to UTC

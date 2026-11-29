@@ -88,13 +88,16 @@ test('end to end: 2 users, 50 fake jobs, shared fetch -> per-user prefilter -> p
   // the API returns the same job list shape as the local app
   const jobs = await api.call('GET', '/api/jobs', { token: ta });
   assert.equal(jobs.status, 200);
-  assert.equal(jobs.json.length, aApply + await count(a, 'maybe'));
+  // Free (0016): only the 20 best jobs of the search are returned; the rest are counted as locked
+  const aAll = aApply + await count(a, 'maybe');
+  assert.equal(jobs.json.length, Math.min(20, aAll));
   assert.deepEqual(Object.keys(jobs.json[0]).sort(), ['channel', 'company', 'eligibility', 'foundAt', 'id', 'location', 'mark', 'missing', 'reasons', 'salary', 'score', 'source', 'status', 'target', 'title', 'url', 'verdict', 'workMode',
     'badges', 'remoteRegion', 'vote', 'voteReason'].sort()); // the local app has the same, minus vote/voteReason (no thumbs there yet)
   const state = await api.call('GET', '/api/state', { token: ta });
   for (const k of ['profileId', 'profile', 'isExample', 'settings', 'cv', 'gmail', 'ai', 'sources', 'schedule', 'totals', 'lastRun', 'hasReport', 'me']) assert.ok(k in state.json, `state.${k}`);
   assert.equal(state.json.hasReport, true);
-  assert.equal(state.json.totals.fits, aApply);
+  assert.equal(state.json.totals.fits + state.json.totals.locked.fits, aApply);
+  assert.equal(jobs.json.length + state.json.totals.locked.fits + state.json.totals.locked.maybes, aAll);
   // marks are per user; bob cannot see alice's jobs
   assert.equal((await api.call('POST', '/api/jobs/mark', { token: ta, body: { jobId: jobs.json[0].id, mark: 'applied' } })).status, 200);
   const bobJobs = (await api.call('GET', '/api/jobs', { token: tb })).json;
@@ -118,7 +121,13 @@ test('API: auth required, CSRF for cookie sessions, CV upload fills the profile,
   const page = await api.call('GET', '/app', { headers: { cookie } });
   const csrf = page.text.match(/TOKEN = '([0-9a-f]+)'/)?.[1];
   assert.ok(csrf, 'app page carries the CSRF token');
+  // Free: the daily automatic search is a Pro perk (0016); with the token the request passes CSRF and gets the plan answer
+  const freeSched = await api.call('POST', '/api/schedule', { headers: { cookie, 'x-token': csrf! }, body: { time: '08:00', timezone: 'America/Chicago' } });
+  assert.equal(freeSched.status, 403);
+  assert.equal(freeSched.json.limit, 'schedule');
+  await pg.pool.query(`update public.subscriptions set plan_id = 'basic', status = 'active' where user_id = $1`, [uid]);
   assert.equal((await api.call('POST', '/api/schedule', { headers: { cookie, 'x-token': csrf! }, body: { time: '08:00', timezone: 'America/Chicago' } })).status, 200);
+  await pg.pool.query(`update public.subscriptions set plan_id = 'free' where user_id = $1`, [uid]);
   const sched = (await pg.pool.query('select run_hour, timezone, paused from public.user_settings where user_id = $1', [uid])).rows[0];
   assert.deepEqual(sched, { run_hour: 8, timezone: 'America/Chicago', paused: false });
 

@@ -2,7 +2,7 @@ import { jobBadges, remoteRegion, type Badge } from '../../src/pipeline/badges.t
 import { TASTE_REASONS, type TasteItem, type TasteReason, type Vote } from '../../src/pipeline/taste.ts';
 import type { Job } from '../../src/types.ts';
 import type { Pool, Q } from './db.ts';
-import { rateLimit } from './repo.ts';
+import { isLockedMatch, rateLimit } from './repo.ts';
 
 // Thumbs up/down on matches, job badges and the gentle weekly progress on Home.
 // Kept out of http.ts on purpose: http.ts only calls feedbackRoute() and jobExtras(). Notes: docs/FEATURES-FEEDBACK-BADGES.md.
@@ -37,6 +37,8 @@ export async function saveFeedback(pool: Pool, uid: string, body: any): Promise<
     await pool.query('delete from public.match_feedback where user_id = $1 and job_id = $2', [uid, jobId]);
     return { ok: true, vote: null, reason: null };
   }
+  // Locked jobs (Free: beyond the 20 best of a search) were never shown, so they can't be voted on.
+  if (await isLockedMatch(pool, uid, jobId)) throw new FeedbackError(404, 'Job not found');
   // Only jobs this user was shown (a match row) can be voted on; title/company/location are copied from the job.
   const r = await pool.query(
     `insert into public.match_feedback (user_id, job_id, vote, reason, title, company, location)

@@ -222,6 +222,12 @@ describe('customer journey', { timeout: 15 * 60_000 }, () => {
     const dlg = await page.waitForSelector('dialog.modal[open]', { visible: true });
     const text = await dlg!.evaluate((e) => (e as HTMLElement).innerText);
     for (const s of ['Free', 'Pro', '$11.99', 'Max', '$23.99']) assert.ok(text.includes(s), `plans dialog shows ${s}: ${text}`);
+    // plan limits (0016): the same words as the landing pricing and the Help table
+    for (const s of ['3 free searches', 'Top 20 matches per search', '2 full searches a day', 'Daily automatic search + email', '3 full searches a day']) assert.ok(text.includes(s), `plans dialog shows ${s}: ${text}`);
+    // the sidebar shows the free searches used so far
+    assert.match(await page.$eval('#plan-box', (e) => (e as HTMLElement).innerText), /Free searches\s+[12]\/3/);
+    // the daily search is shown as a Pro feature
+    assert.equal(await page.$eval('#sched-on', (e) => (e as HTMLButtonElement).disabled), true);
     assert.deepEqual(problems, []);
   });
 

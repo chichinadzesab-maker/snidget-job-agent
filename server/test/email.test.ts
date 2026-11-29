@@ -8,7 +8,7 @@ import { upsertJobs } from '../src/repo.ts';
 import { writeSummary, type WorkerDeps } from '../src/worker.ts';
 import { profileFromRow } from '../src/mappers.ts';
 import { localAuthAdmin } from '../src/storage.ts';
-import { fakeJobs, newUser, startApi, startLocalPg, testConfig, TEST_JWT_SECRET, type LocalPg } from './helpers.ts';
+import { fakeJobs, newUser, setPlan, startApi, startLocalPg, testConfig, TEST_JWT_SECRET, type LocalPg } from './helpers.ts';
 
 let pg: LocalPg;
 before(async () => { pg = await startLocalPg(); });
@@ -153,6 +153,7 @@ test('good fits = verdict apply AND score >= the user minimum (a 42 "apply" is a
 test('daily digest: top fits only, once a day, unsubscribe link + CAN-SPAM footer, respects the setting', async () => {
   const cfg = testConfig();
   const { uid, jobs } = await userWithMatches('digest@example.com', 60);
+  await setPlan(pg, uid, 'basic'); // the daily email is a paid perk (0016)
   const prof = profileFromRow((await pg.pool.query('select * from public.profiles where id = $1', [uid])).rows[0]);
   const d = { pool: pg.pool, cfg } as unknown as WorkerDeps;
   const s = await writeSummary(d, uid, prof, 'UTC');

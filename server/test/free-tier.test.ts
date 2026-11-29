@@ -9,7 +9,7 @@ import { jobFromRow } from '../src/mappers.ts';
 import { mockLlm } from '../src/mock-ai.ts';
 import { JOB_DESCRIPTION_CHARS, pendingJobs, queueMax, upsertJobs } from '../src/repo.ts';
 import { AI_BREAK_NOTE, prepareRun, retryDeferredDigests, runOnce, type WorkerDeps } from '../src/worker.ts';
-import { fakeJobs, fakeSource, fillProfile, memStorage, newUser, startLocalPg, testConfig, type LocalPg } from './helpers.ts';
+import { fakeJobs, fakeSource, fillProfile, memStorage, newUser, setPlan, startLocalPg, testConfig, type LocalPg } from './helpers.ts';
 
 let pg: LocalPg;
 before(async () => { pg = await startLocalPg(); });
@@ -189,6 +189,7 @@ test('email cap (Resend free 100/day): digests wait near the cap, sign-in emails
   cfg.email = { ...cfg.email, dailyCap: 10, dailyHard: 12, loginReserve: 3, monthlyCap: 1000, monthlyHard: 1100 };
   await q('delete from public.email_log');
   const uid = await newUser(pg, 'cap@example.com');
+  await setPlan(pg, uid, 'basic'); // the daily email is a paid perk (0016)
   await upsertJobs(pg.pool, fakeJobs(1, 'cap'));
   const runId = (await q(`insert into public.runs (user_id, status, trigger) values ($1, 'done', 'manual') returning id`, [uid])).rows[0].id;
   await q(`insert into public.matches (user_id, job_id, verdict, score, eligibility, scam_risk, reasons, missing, run_id) values ($1,'cap:0','apply',90,'yes','low','fits','',$2)`, [uid, runId]);

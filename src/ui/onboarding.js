@@ -315,7 +315,11 @@ async function questions() {
   // 8. daily time (local version: Windows Task Scheduler via /api/schedule)
   if (from <= 8) {
     if (S.schedule?.on) { answer('time', 'already on'); }
-    else {
+    else if (S.schedule?.allowed === false) {
+      // Free (online): the daily automatic search + email is a Pro perk, so no time picker here.
+      answer('time', 'Pro');
+      await say('On Free you get 3 searches, and each one shows your top 20 matches.', 'On Pro I also search by myself every day and email you the best fits. No rush, you can upgrade any time on the Account tab.');
+    } else {
       await say(window.Hosted?.on ? 'Want me to search by myself every day? Pick a time. I work in the cloud, so your computer can stay off.'
         : 'Want me to search by myself every day? Pick a time. I search when your PC is on, or as soon as it wakes up.');
       const c = ctl();

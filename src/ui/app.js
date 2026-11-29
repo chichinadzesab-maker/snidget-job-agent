@@ -157,10 +157,13 @@ function renderHome() {
     { done: !S.isExample, t: 'Check your profile', d: 'The jobs you want, your country, how you want to work.', tab: 'profile', b: 'Open profile' },
     gmailOn && { done: !!S.gmail.email, t: 'Connect Gmail (optional)', d: S.gmail.email ? 'Connected: ' + S.gmail.email : 'Only if you want email applications prepared for you.', tab: 'setup', b: 'Connect' },
     { done: !!S.lastRun, t: 'Find jobs', d: 'The first search takes a few minutes. Good time for a coffee.', run: true, b: 'Start' },
-    { done: S.schedule.on, t: 'Search every day', d: S.schedule.on ? 'Next search: ' + (localTime(S.schedule.nextRun) || 'scheduled') : 'Optional: I search by myself each day.', tab: 'setup', b: 'Set time' },
+    S.schedule.allowed === false
+      ? { done: false, t: 'Search every day', d: 'A Pro perk: I search by myself each day and email you the best fits.', up: true, b: 'See Pro' }
+      : { done: S.schedule.on, t: 'Search every day', d: S.schedule.on ? 'Next search: ' + (localTime(S.schedule.nextRun) || 'scheduled') : 'Optional: I search by myself each day.', tab: 'setup', b: 'Set time' },
   ].filter(Boolean);
   $('#steps').innerHTML = steps.map((s, i) => `<li><div class="num ${s.done ? 'done' : ''}">${s.done ? '<svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6"><use href="#i-check"/></svg>' : i + 1}</div>
-    <div class="t">${esc(s.t)}<small>${esc(s.d)}</small></div>${s.done ? '' : s.tab ? `<button class="btn ghost small" data-go="${s.tab}">${esc(s.b)}</button>` : `<button class="btn ghost small" data-run>${esc(s.b)}</button>`}</li>`).join('');
+    <div class="t">${esc(s.t)}<small>${esc(s.d)}</small></div>${s.done ? '' : s.up ? `<button class="btn ghost small" data-up>${esc(s.b)}</button>` : s.tab ? `<button class="btn ghost small" data-go="${s.tab}">${esc(s.b)}</button>` : `<button class="btn ghost small" data-run>${esc(s.b)}</button>`}</li>`).join('');
+  $$('#steps [data-up]').forEach((b) => (b.onclick = () => window.Hosted?.upgrade('Let me search for you every day.')));
   $$('#steps [data-go]').forEach((b) => (b.onclick = () => showTab(b.dataset.go)));
   $$('#steps [data-run]').forEach((b) => (b.onclick = startRun));
   $('#stats').innerHTML = [
@@ -276,9 +279,14 @@ function colorLog(lines) {
   }).join('\n');
 }
 async function startRun() {
+  // Free searches used up (online Free plan): the plans instead of a search that would only be refused.
+  if (window.Hosted?.on && Hosted.searchesLeft() === 0) return Hosted.upgrade(Hosted.usedUpMessage());
   try { await api('/api/run', { json: {} }); showTab('home'); pollRun(); }
   catch (e) {
-    if (e.status === 429 && window.Hosted?.on && /(runs?|search(es)?) for today|today's (run|search)/.test(e.message)) return Hosted.upgrade(e.message);
+    if (e.status === 429 && window.Hosted?.on && (e.data?.limit === 'total' || e.data?.limit === 'daily' || /(runs?|search(es)?) for today|today's (run|search)/.test(e.message))) {
+      if (e.data?.limit === 'total') Hosted.reloadMe().then(() => refresh()).catch(() => {});
+      return Hosted.upgrade(e.message);
+    }
     toast(e.status === 409 ? "I'm already on it. Watch the progress on Home." : e.message); if (e.status === 409) pollRun();
   }
 }
@@ -349,6 +357,18 @@ function noMatchExplain() {
     : 'I checked ' + n + ' jobs, but almost none can be done from ' + place + '. Try allowing more countries or other ways of working (hybrid, on-site), and add a few more job titles.';
   return { h: 'No jobs matched your search yet', p };
 }
+// Free plan (online): each search shows its top 20; the server keeps the rest locked and only sends their count.
+function lockedTeaser() {
+  const L = S?.totals?.locked;
+  if (!L || !window.Hosted?.on) return '';
+  const n = FILTER === 'fits' ? L.fits : FILTER === 'maybe' ? L.maybes : 0;
+  if (!n) return '';
+  const what = FILTER === 'fits' ? (n === 1 ? 'good fit' : 'good fits') : (n === 1 ? 'maybe' : 'maybes');
+  const per = S?.me?.plan?.resultsPerRun || 20;
+  return `<div class="card locked-teaser" role="note"><div class="lt-txt"><b>+${n.toLocaleString()} more ${what} found</b>
+    <p>Free shows the top ${per} of each search. The rest are waiting for you. Unlock them with Pro.</p></div>
+    <button class="btn" type="button" data-unlock>Unlock with Pro</button></div>`;
+}
 function renderJobs() {
   // Good fit = AI said "apply" AND the score reaches the user's own minimum (Strict/Balanced/Wide).
   // Bold mode lets the AI say "apply" from 40, so lower ones go to Maybe. (The servers already do this; kept here too.)
@@ -371,10 +391,11 @@ function renderJobs() {
   $('#coverage').textContent = T.jobsInDb ? `So far I've seen ${Number(T.jobsInDb).toLocaleString()} jobs, read ${Number(T.evaluated || 0).toLocaleString()} with AI, and kept ${T.fits || 0} good fit${T.fits === 1 ? "" : "s"} for you.` : '';
   const [h, p, cta] = EMPTY[FILTER];
   const why = FILTER === 'fits' && !items.length ? noMatchExplain() : null;
-  $('#job-list').innerHTML = items.length ? items.map(jobCard).join('')
+  $('#job-list').innerHTML = items.length ? items.map(jobCard).join('') + lockedTeaser()
     : why ? `<div class="card empty"><h3>${esc(why.h)}</h3><p>${esc(why.p)}</p><button class="btn" data-empty-edit>Edit my search</button></div>`
     : `<div class="card empty">${FILTER === 'fits' ? '<div class="art" role="img" aria-label="A calm desk by a window"></div>' : ''}<h3>${h}</h3><p>${p}</p>${cta && !S?.lastRun ? '<button class="btn" data-empty-run>Find jobs now</button>' : ''}</div>`;
   $$('[data-empty-run]').forEach((b) => (b.onclick = startRun));
+  $$('[data-unlock]').forEach((b) => (b.onclick = () => window.Hosted?.upgrade('Unlock every good fit I find.')));
   $$('[data-empty-edit]').forEach((b) => (b.onclick = () => showTab('profile')));
   $$('#job-list [data-open]').forEach((a) => a.addEventListener('click', () => { markSeen(a.dataset.open); a.closest('.job')?.classList.add('seen'); }));
   $$('#job-list [data-mark]').forEach((b) => (b.onclick = async () => {
