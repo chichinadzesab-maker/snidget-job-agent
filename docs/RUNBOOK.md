@@ -27,7 +27,7 @@ Same value on Render and in GitHub Actions where listed in both.
 - Optional: `GITHUB_REPO`, `GITHUB_DISPATCH_TOKEN` ("Run now" starts the worker at once), `DB_BUDGET_MB`, `BACKUP_EVERY_DAYS`.
 - Full list with defaults: `server/.env.example`, `server/src/config.ts`.
 
-Internal plan ids vs names: `basic` = Pro ($11.99), `pro` = Max ($23.99) (migration 0008).
+Internal plan ids vs names: `basic` = Pro ($17.99), `pro` = Max ($34.99) (migration 0018).
 
 ## 2. Deploy
 

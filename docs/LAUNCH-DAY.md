@@ -30,7 +30,7 @@ From `GET https://snidget.online/api/public/try?q=data%20analyst`:
 **Do NOT say:**
 - "tens of thousands of NEW jobs a day". New jobs are about 26k a **week** right now.
 - "US-only jobs", "70,000+", "thousands of users", "get hired faster", "guaranteed", "auto-apply", "#1" or "best".
-- Prices. Payments are not live yet, so write "**paid plans coming this week**". Add $11.99 / $23.99 only after checkout works.
+- Prices. Payments are not live yet, so write "**paid plans coming this week**". Add $17.99 / $34.99 only after checkout works.
 - Any review, quote or user number you don't have.
 
 Before you post a number, re-open the stats URL (it changes daily) and round it **down**.

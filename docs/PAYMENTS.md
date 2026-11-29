@@ -97,7 +97,7 @@ Snidget can sell through three providers. Code: `server/src/billing/` (one small
    ```
 
    (PowerShell: set `$env:PAYPAL_ENV='sandbox'` etc. first, then `node scripts/paypal-setup.ts --webhook ...`.)
-   It creates the product "Snidget", the plans **Snidget Pro $11.99/month** and **Snidget Max $23.99/month**, and the
+   It creates the product "Snidget", the plans **Snidget Pro $17.99/month** and **Snidget Max $34.99/month**, and the
    webhook with these events: BILLING.SUBSCRIPTION.ACTIVATED / UPDATED / CANCELLED / SUSPENDED / EXPIRED /
    PAYMENT.FAILED, PAYMENT.SALE.COMPLETED / REFUNDED / REVERSED. It prints the env lines (no secrets).
    `--dry-run` shows what it would send. The keys can also sit in `server/.env` (never commit that file).
@@ -141,7 +141,7 @@ Snidget can sell through three providers. Code: `server/src/billing/` (one small
 ## 2. Dodo Payments (switch on when approved)
 
 1. After approval, in the Dodo dashboard (**Test mode** first): create two **subscription products**, monthly, USD:
-   "Snidget Pro" $11.99 and "Snidget Max" $23.99 (tax category: SaaS / digital service). Copy the product ids (`pdt_…`).
+   "Snidget Pro" $17.99 and "Snidget Max" $34.99 (tax category: SaaS / digital service). Copy the product ids (`pdt_…`).
 2. Developer > **API keys**: create a key.
 3. Developer > **Webhooks**: add endpoint `https://snidget.online/webhooks/dodo`, events: all `subscription.*`,
    `payment.succeeded`, `refund.succeeded`, `dispute.*`. Copy the signing secret (`whsec_…`).

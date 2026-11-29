@@ -178,7 +178,7 @@ Reviewed 1440, 768 and 390 heroes, results at 1440 and 390, pricing at 390, no-W
 ## 5. Copy and honesty
 
 Verified against code/DB:
-- Prices Pro $11.99, Max $23.99 match supabase/migrations/0008 (1199/2399 cents). Free 50 / Pro 300 / Max 600 AI jobs per day match plans (0001). Max "2 full searches a day" matches `runs_per_day` 2; Pro 1.
+- Prices Pro $17.99, Max $34.99 match supabase/migrations/0018 (1799/3499 cents). Free 50 / Pro 300 / Max 600 AI jobs per day match plans (0001). Max "2 full searches a day" matches `runs_per_day` 2; Pro 1.
 - Free plan "One-click Open in Gmail emails and a tracker": "Open in Gmail" is a client-side compose link (src/ui/compose.js), not the paid Gmail drafts feature, so it is true.
 - Live numbers (69,028 checked in 24 h, 6,404 companies, 2,150 new today) come straight from `/api/public/stats` (cached 5 min) and render correctly; the fallback "About 2,700 job sites" is static.
 - "Try me" results are real and from the shared table (FAQ says this and says matching starts at sign-up, accurate).

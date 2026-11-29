@@ -13,7 +13,7 @@ window.SnidgetData = {
   ],
   plans: [
     { name: 'Free', amt: '$0', per: '', note: 'No card needed', items: ['All ~2,700 sites, checked daily', '50 jobs read by the AI a day', 'Open-in-Gmail emails + a tracker'] },
-    { name: 'Pro', amt: '$11.99', per: '/mo', note: 'Renews monthly until you cancel', pop: true, items: ['Everything in Free', '300 jobs read by the AI a day', 'More good fits every morning'] },
-    { name: 'Max', amt: '$23.99', per: '/mo', note: 'Renews monthly until you cancel', items: ['Everything in Pro', '600 jobs read by the AI a day', '2 full searches a day'] }
+    { name: 'Pro', amt: '$17.99', per: '/mo', note: 'Renews monthly until you cancel', pop: true, items: ['Everything in Free', '300 jobs read by the AI a day', 'More good fits every morning'] },
+    { name: 'Max', amt: '$34.99', per: '/mo', note: 'Renews monthly until you cancel', items: ['Everything in Pro', '600 jobs read by the AI a day', '2 full searches a day'] }
   ]
 };
