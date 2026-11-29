@@ -129,4 +129,4 @@ triggers the workers (migration `supabase/migrations/0010_cron_dispatch.sql`):
 - Check: `select jobname, schedule, active from cron.job;` and the last calls: `select status_code, error_msg from net._http_response order by id desc limit 5;` (204 = OK, 401 = token expired).
 - Rotate the token (fine-grained, repo snidget only, "Actions: read and write"; it also serves Render's
   `GITHUB_DISPATCH_TOKEN` for the "Run now" button): `select vault.update_secret((select id from vault.secrets where name='github_dispatch_token'), '<new token>');`
-  and update `GITHUB_DISPATCH_TOKEN` on Render. Current token expires about 2026-12-25.
+  and update `GITHUB_DISPATCH_TOKEN` on Render. Current token expires about 2027-11-29 (created 2026-11-29).
