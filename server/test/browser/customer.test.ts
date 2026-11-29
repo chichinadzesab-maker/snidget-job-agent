@@ -91,8 +91,8 @@ describe('customer journey', { timeout: 15 * 60_000 }, () => {
     assert.equal(r!.status(), 200);
     assert.match(await page.title(), /Snidget/i);
     const text = await page.evaluate(() => document.body.innerText);
-    assert.match(text, /\$11\.99/);
-    assert.match(text, /\$23\.99/);
+    assert.match(text, /\$17.99/);
+    assert.match(text, /\$34.99/);
     assert.deepEqual(problems, []);
   });
 
@@ -239,7 +239,7 @@ describe('customer journey', { timeout: 15 * 60_000 }, () => {
     await page.waitForFunction(() => location.pathname.startsWith('/app'), { timeout: T });
     await page.goto(srv.url + '/app#account', { waitUntil: 'networkidle0' });
     await page.waitForFunction(() => /Pro/.test(document.querySelector('#account .plan-badge')?.textContent ?? ''), { timeout: 30_000 });
-    assert.match(await page.$eval('#account', (e) => (e as HTMLElement).innerText), /\$11\.99/);
+    assert.match(await page.$eval('#account', (e) => (e as HTMLElement).innerText), /\$17.99/);
     // billing portal opens in a new tab
     const opened = new Promise<Page>((res) => browser.once('targetcreated', async (t) => res((await t.page())!)));
     await click(page, '#acc-portal');
