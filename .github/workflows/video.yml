@@ -1,0 +1,132 @@
+name: Video
+
+on:
+  workflow_dispatch:
+    inputs:
+      episode:
+        description: Episode id (video/episodes/<id>.json)
+        required: true
+        default: ep01
+        type: string
+      mode:
+        description: samples = voice samples only, render = full video
+        required: true
+        default: render
+        type: choice
+        options: [render, samples]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: video-${{ inputs.episode }}-${{ inputs.mode }}
+  cancel-in-progress: false
+
+jobs:
+  video:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    defaults:
+      run:
+        working-directory: video
+    env:
+      EPISODE: ${{ inputs.episode }}
+      MODE: ${{ inputs.mode }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check episode id
+        run: |
+          [[ "$EPISODE" =~ ^[a-z0-9_-]+$ ]] && [ -f "episodes/$EPISODE.json" ] || { echo "unknown episode $EPISODE"; exit 1; }
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: video/tts/requirements.txt
+
+      - name: System packages
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends espeak-ng ffmpeg
+          if [ "$MODE" = render ]; then
+            sudo apt-get install -y -q --no-install-recommends libnss3 libdbus-1-3 libatk1.0-0 libgbm-dev libxrandr2 \
+              libxkbcommon-dev libxfixes3 libxcomposite1 libxdamage1 libatk-bridge2.0-0 libpango-1.0-0 libcairo2 libcups2
+            sudo apt-get install -y -q --no-install-recommends libasound2t64 || sudo apt-get install -y -q libasound2
+          fi
+
+      - name: Python packages (CPU torch, Kokoro)
+        run: |
+          python -m pip install --upgrade pip -q
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q -r tts/requirements.txt
+
+      - name: Cache Kokoro voices
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-kokoro-v1
+
+      - name: Voice
+        run: python tts/tts.py --episode "episodes/$EPISODE.json" --mode "$MODE"
+
+      - name: Upload voice samples
+        if: inputs.mode == 'samples'
+        uses: actions/upload-artifact@v4
+        with:
+          name: voice-samples
+          path: video/out/samples/*.mp3
+          if-no-files-found: error
+
+      - uses: actions/setup-node@v4
+        if: inputs.mode == 'render'
+        with:
+          node-version: '20'
+
+      - name: Cache npm
+        if: inputs.mode == 'render'
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: npm-video-${{ hashFiles('video/package.json') }}
+          restore-keys: npm-video-
+
+      - name: npm install
+        if: inputs.mode == 'render'
+        run: |
+          npm install --no-audit --no-fund --loglevel=error
+          echo "latest remotion on npm: $(npm view remotion version 2>/dev/null || echo unknown)"
+
+      - name: Chrome headless shell
+        if: inputs.mode == 'render'
+        run: npx remotion browser ensure
+
+      - name: Render
+        if: inputs.mode == 'render'
+        run: |
+          mkdir -p out/stills
+          npx remotion render src/index.ts Scout "out/scout-report-$EPISODE.mp4" \
+            --codec=h264 --video-bitrate=4500k --audio-bitrate=192k --log=info
+          ls -la out
+
+      - name: Stills
+        if: inputs.mode == 'render'
+        run: |
+          i=1
+          for t in $(python -c "import json;print(' '.join(str(s) for s in json.load(open('src/generated/timing.json'))['stills']))"); do
+            ffmpeg -hide_banner -loglevel error -y -ss "$t" -i "out/scout-report-$EPISODE.mp4" -frames:v 1 -vf scale=540:-2 "out/stills/still_${i}.png"
+            i=$((i+1))
+          done
+          cp src/generated/timing.json out/
+          ffprobe -v error -show_entries format=duration,size,bit_rate -of default=nw=1 "out/scout-report-$EPISODE.mp4"
+
+      - name: Upload video
+        if: inputs.mode == 'render'
+        uses: actions/upload-artifact@v4
+        with:
+          name: video
+          path: |
+            video/out/*.mp4
+            video/out/stills/*.png
+            video/out/*.json
+          if-no-files-found: error

@@ -1,0 +1,15 @@
+{
+  "name": "snidget-video",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Snidget Scout Report videos, rendered on GitHub Actions",
+  "scripts": {
+    "render": "remotion render src/index.ts Scout out/video.mp4"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.250",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "remotion": "4.0.250"
+  }
+}

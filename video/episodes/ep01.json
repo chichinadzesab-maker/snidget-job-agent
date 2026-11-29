@@ -1,0 +1,56 @@
+{
+  "id": "ep01",
+  "title": "Scout Report #1",
+  "lang": "en-US",
+  "voice": "af_heart",
+  "bright": true,
+  "pitch": 1.06,
+  "speed": 1.0,
+  "pacing": { "lead": 0.2, "gapHook": 0.35, "scan": 2.8, "gapFound": 0.45, "gapWhy": 0.55, "tail": 1.6 },
+  "hook": {
+    "layout": [["I", "checked"], ["2,700"], ["job", "sites"], ["before"], ["breakfast."]],
+    "big": "2,700"
+  },
+  "lines": [
+    { "id": "hook", "text": "I checked 2,700 job sites before breakfast.", "say": "I checked twenty seven hundred job sites before breakfast." },
+    { "id": "profile", "text": "Today's scout: Maya, paid search marketer in Austin." },
+    { "id": "found", "text": "Found one. Senior paid search manager, hybrid, Austin." },
+    { "id": "why", "text": "Why it fits: they want someone ready to lead. Maya's run Google Ads for six years, and she already leads a team." },
+    { "id": "end", "text": "One job, one reason. Scout Report #1. Try 3 free searches at snidget.online", "say": "One job, one reason. Scout Report number one. Try three free searches at snidget dot online." }
+  ],
+  "profile": {
+    "label": "Example profile",
+    "name": "Maya",
+    "role": "Paid Search Marketer",
+    "city": "Austin, TX",
+    "cvLabel": "From her CV",
+    "chips": ["6 yrs Google Ads", "$2M/yr budgets", "Leads a team of 3"]
+  },
+  "hud": { "scouting": "Scouting for Maya", "sites": 2700 },
+  "postings": [
+    { "board": "Greenhouse", "title": "Senior Java Engineer", "why": "Not her field" },
+    { "board": "Lever", "title": "Paid Search Intern, unpaid", "why": "Unpaid" },
+    { "board": "Workable", "title": "Night Shift Warehouse Lead", "why": "Wrong field" },
+    { "board": "Ashby", "title": "PPC Specialist, Berlin", "why": "Wrong city" },
+    { "board": "SmartRecruiters", "title": "Crypto Closer, 100% commission", "why": "Scam signals" },
+    { "board": "Austin Job Board", "title": "Junior Social Media Assistant", "why": "Too junior" },
+    { "board": "Workday", "title": "Dental Hygienist", "why": "Not her field" },
+    { "board": "Texas Careers", "title": "SEO Writer, $12/hr", "why": "Underpaid" },
+    { "board": "BambooHR", "title": "Head of Growth, London", "why": "Wrong city" },
+    { "board": "Teamtailor", "title": "Data Entry From Home, $900/day", "why": "Scam signals" },
+    { "board": "Recruitee", "title": "Retail Store Manager", "why": "Not her field" },
+    { "board": "JazzHR", "title": "Paid Social Coordinator", "why": "Too junior" },
+    { "board": "Greenhouse", "title": "Marketing Director, Seattle on-site", "why": "Wrong city" },
+    { "board": "Lever", "title": "Email Marketing Associate", "why": "Too junior" }
+  ],
+  "job": {
+    "kicker": "Found one",
+    "badge": "Real posting",
+    "title": "Senior Paid Search Marketing Manager",
+    "company": "Intellibright",
+    "chips": ["Austin, TX", "Hybrid", "Full-time"],
+    "whyLabel": "Why it fits",
+    "why": "They want someone who's **mastered paid search** and is **ready to lead**. Maya has run **Google Ads for 6 years** and **already leads a team**."
+  },
+  "end": { "kicker": "Scout Report", "number": "#1", "cta": "3 free searches", "url": "snidget.online" }
+}
