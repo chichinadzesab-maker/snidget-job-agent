@@ -9,8 +9,13 @@ import { guessWorkMode, isoFromString, makeJob, salaryText, type Source } from '
 
 type WorkMode = Job['workMode'];
 
-/** "bending-spoons" -> "Bending Spoons" (for platforms whose feed has no company name). */
-const prettify = (slug: string) => slug.replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+// Words that read wrong title-cased ("Acme Ai", "Foo Llc").
+const SLUG_WORDS: Record<string, string> = {
+  ai: 'AI', io: 'IO', hq: 'HQ', llc: 'LLC', inc: 'Inc', ltd: 'Ltd', gmbh: 'GmbH', ag: 'AG', usa: 'USA', us: 'US', uk: 'UK',
+};
+/** "bending-spoons" -> "Bending Spoons", "acme-ai" -> "Acme AI" (for platforms whose feed has no company name). */
+export const prettify = (slug: string) => slug.trim().split(/[-_\s]+/).filter(Boolean)
+  .map((w) => SLUG_WORDS[w.toLowerCase()] ?? w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
 
 /** Structured mode when the feed has one; else guessed from title + location; else on-site. */
 function mode(structured: WorkMode | undefined | null, ...text: Array<string | null | undefined>): WorkMode {
@@ -302,13 +307,13 @@ async function breezy(slug: string): Promise<Job[]> {
 // The job list has no company name, and the slug ("brightstarcaresb") is not one. /careers/company-info has the real
 // name; it is asked once per board per process (names rarely change) and the slug stays the fallback.
 const bambooNames = new Map<string, string>();
-async function bambooName(slug: string): Promise<string> {
+export async function bambooName(slug: string): Promise<string> {
   const hit = bambooNames.get(slug);
   if (hit) return hit;
   let name = '';
   try {
     const info = await getJson<{ result?: { name?: unknown } }>(`https://${slug}.bamboohr.com/careers/company-info`, 20_000);
-    name = typeof info?.result?.name === 'string' ? htmlToText(info.result.name).replace(/\s+/g, ' ').trim().slice(0, 120) : '';
+    name = typeof info?.result?.name === 'string' ? htmlToText(info.result.name).replace(/\s+/g, ' ').replace(/[\s,;:-]+$/, '').trim().slice(0, 120) : '';
   } catch { /* the slug is fine as a fallback */ }
   const v = name || prettify(slug);
   if (bambooNames.size > 5000) bambooNames.clear();
