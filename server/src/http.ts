@@ -809,6 +809,12 @@ export function createApp(d: AppDeps): http.RequestListener {
       case 'POST /api/run': {
         const open = await pool.query(`select 1 from public.runs where user_id = $1 and status in ('queued','running')`, [uid]);
         if (open.rowCount) throw new HttpError(409, 'Already running');
+        // No CV and no job titles yet: nothing to search for. Say so before queuing (the worker would only fail).
+        { const row = (await pool.query('select * from public.profiles where id = $1', [uid])).rows[0];
+          const pf = row ? profileFromRow(row) : null;
+          if (!pf || (!pf.targetRoles.length && !pf.searchTerms.length && !pf.skills.length)) {
+            throw new HttpError(400, 'Upload your CV first, so I know which jobs to look for.', { need: 'cv' });
+          } }
         const plan = await planFor(pool, uid);
         // Free: 3 searches in total (1 a day); Pro: 2 a day; Max: 3 a day (plans table, 0016).
         const block = await searchBlock(pool, uid, plan);

@@ -281,8 +281,11 @@ function colorLog(lines) {
 async function startRun() {
   // Free searches used up (online Free plan): the plans instead of a search that would only be refused.
   if (window.Hosted?.on && Hosted.searchesLeft() === 0) return Hosted.upgrade(Hosted.usedUpMessage());
+  // No CV yet: go straight to the CV step instead of a search with nothing to look for.
+  if (S?.isExample && typeof startOnboarding === 'function') { toast('Upload your CV first, so I know which jobs to look for.'); return startOnboarding(true); }
   try { await api('/api/run', { json: {} }); showTab('home'); pollRun(); }
   catch (e) {
+    if (e.data?.need === 'cv') { toast(e.message); return typeof startOnboarding === 'function' ? startOnboarding(true) : showTab('profile'); }
     if (e.status === 429 && window.Hosted?.on && (e.data?.limit === 'total' || e.data?.limit === 'daily' || /(runs?|search(es)?) for today|today's (run|search)/.test(e.message))) {
       if (e.data?.limit === 'total') Hosted.reloadMe().then(() => refresh()).catch(() => {});
       return Hosted.upgrade(e.message);
@@ -320,7 +323,10 @@ async function pollRun() {
     $('#run-title').textContent = st.fits || st.maybes ? `Back from the hunt: ${st.fits} good fit${st.fits === 1 ? '' : 's'} and ${st.maybes} maybe${st.maybes === 1 ? '' : 's'} this round.` : "Back from the hunt. Nothing new worth bringing back this time. I'll keep checking.";
     if (pollRun.live) toast(st.fits || st.maybes ? 'Done! Your jobs are in the Jobs tab.' : "Done. Nothing new this time, but I'll keep looking.");
   } else if (r.exitCode !== null) {
-    $('#run-title').textContent = window.Hosted?.on
+    // A reason the user can act on (no CV, plan limits) is shown as it is; only real failures get the generic line.
+    const why = (r.lines || []).at(-1) || '';
+    const actionable = /Upload your CV|add job titles|comes with Pro|search(es)? (for today|left|in total)|free searches/i.test(why);
+    $('#run-title').textContent = actionable ? why : window.Hosted?.on
       ? "That search didn't finish. It's a problem on my side, not yours. Press Find jobs now to try again (it won't use up today's search)."
       : 'That search hit a problem. The details below say what happened.';
     if (!window.Hosted?.on) card.querySelector('details').open = true;

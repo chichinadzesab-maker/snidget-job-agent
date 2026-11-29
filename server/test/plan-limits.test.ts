@@ -196,6 +196,7 @@ test('Pro: 2 full searches a day; Max: 3 a day', async () => {
     const b = await searchBlock(pg.pool, uid, await planFor(pg.pool, uid));
     assert.equal(b?.code, 'daily', `${planId}: search ${perDay + 1} today is not`);
     assert.match(b!.message, new RegExp(`used your ${perDay} searches for today`));
+    await fillProfile(pg, uid, ['x'], []);
     const r = await api.call('POST', '/api/run', { token: t, body: {} });
     assert.equal(r.status, 429);
     assert.equal(r.json.limit, 'daily');
@@ -205,4 +206,12 @@ test('Pro: 2 full searches a day; Max: 3 a day', async () => {
     await enqueueScheduled(pg.pool);
     assert.equal((await q(`select count(*)::int n from public.runs where user_id = $1 and status = 'queued'`, [uid])).rows[0].n, 0);
   }
+});
+
+test('Find jobs without a CV or job titles is refused up front (nothing queued)', async () => {
+  const uid = await newUser(pg, 'nocv@example.com');
+  const r = await api.call('POST', '/api/run', { token: token(uid, 'nocv@example.com'), body: {} });
+  assert.equal(r.status, 400);
+  assert.equal(r.json.need, 'cv');
+  assert.equal((await q('select count(*)::int n from public.runs where user_id = $1', [uid])).rows[0].n, 0);
 });

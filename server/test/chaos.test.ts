@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { applyCv } from '../../src/cv.ts';
 import { signHs256 } from '../src/jwt.ts';
-import { makePdf, newUser, startApi, startLocalPg, testConfig, TEST_JWT_SECRET, type LocalPg } from './helpers.ts';
+import { fillProfile, makePdf, newUser, startApi, startLocalPg, testConfig, TEST_JWT_SECRET, type LocalPg } from './helpers.ts';
 
 // Findings from the chaos test (docs/CHAOS-TEST-PLAN.md). Tests marked `todo` currently FAIL on purpose: they describe the
 // behaviour we want. Fix the product code, then remove the `todo` marker.
@@ -42,6 +42,7 @@ test('Run now pressed four times at once queues exactly one run', async () => {
   const api = await startApi(pg, testConfig({ runNowCooldownMin: 0 }));
   try {
     const uid = await newUser(pg, 'chaos-c@example.com'); const t = token(uid, 'chaos-c@example.com');
+    await fillProfile(pg, uid, ['Designer'], []);
     const rs = await Promise.all([1, 2, 3, 4].map(() => api.call('POST', '/api/run', { token: t })));
     assert.equal(rs.filter((r) => r.status === 200).length, 1);
     assert.ok(rs.every((r) => r.status === 200 || r.status === 409 || r.status === 429));
