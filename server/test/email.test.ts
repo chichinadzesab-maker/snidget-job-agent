@@ -169,7 +169,7 @@ test('daily digest: top fits only, once a day, unsubscribe link + CAN-SPAM foote
   assert.ok(!msg.html.includes(jobs[1].title + '<'), 'the 42 "apply" is not listed as a good fit');
   assert.ok(msg.html.includes('Hi Dana,'));
   assert.ok(msg.text.includes(cfg.email.postalAddress), 'physical address in the footer');
-  assert.match(msg.headers!['List-Unsubscribe'], /^<http:\/\/localhost:\d+\/unsubscribe\?u=.+&t=[0-9a-f]{32}>$/);
+  assert.match(msg.headers!['List-Unsubscribe'], /^<http:\/\/localhost:\d+\/unsubscribe\?u=.+&t=[0-9a-f]{32}>, <mailto:hello@snidget\.online\?subject=unsubscribe>$/);
   assert.equal(msg.headers!['List-Unsubscribe-Post'], 'List-Unsubscribe=One-Click');
   assert.equal(await maybeSendDigest({ pool: pg.pool, cfg, mailer }, uid, s.day, s.rows), 'already', 'once a day');
   assert.equal(mailer.sent.length, 1);
@@ -186,7 +186,7 @@ test('daily digest: top fits only, once a day, unsubscribe link + CAN-SPAM foote
   // unsubscribe: GET asks, POST does it, bad token refused
   const api = await startApi(pg, cfg);
   try {
-    const url = new URL(msg.headers!['List-Unsubscribe'].slice(1, -1));
+    const url = new URL(msg.headers!['List-Unsubscribe'].split(',')[0].trim().slice(1, -1));
     const path = url.pathname + url.search;
     assert.ok(checkUnsubscribe(cfg.sessionSecret, uid, unsubscribeToken(cfg.sessionSecret, uid)));
     assert.equal((await api.call('GET', `/unsubscribe?u=${uid}&t=${'0'.repeat(32)}`)).status, 400);

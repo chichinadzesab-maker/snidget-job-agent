@@ -3,5 +3,6 @@ Allow: /
 Disallow: /app
 Disallow: /api/
 Disallow: /login
+Disallow: /unsubscribe
 
 Sitemap: https://snidget.online/sitemap.xml

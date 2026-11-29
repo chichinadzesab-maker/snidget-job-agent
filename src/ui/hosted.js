@@ -156,7 +156,7 @@ const Hosted = {
       <ul>${perks(p).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
       ${p.id === current ? '<span class="tag ok">Your plan</span>' : p.purchasable ? buy(p) : ''}
     </div>`).join('')}</div>
-    <p class="note">Clear price in USD. Taxes may be added at checkout where the law requires. Cancel any time from Account. 14-day money-back.</p>`;
+    <p class="note">Clear price in USD. Taxes may be added at checkout where the law requires. Cancel any time from Account. 14-day money-back. Seller: Saba Tchitchinadze (Individual Entrepreneur, Georgia).</p>`;
   },
   async upgrade(reason) {
     let plans;
@@ -194,7 +194,8 @@ const Hosted = {
         location.href = c.url;
         return;
       }
-      if (c.kind === 'paddle-js') {
+      // Paddle.js is fetched only when the server listed Paddle as an enabled way to pay (off when not configured).
+      if (c.kind === 'paddle-js' && ((await this.getPlans()) || []).some((pl) => (pl.methods || []).some((m) => m.provider === 'paddle'))) {
         await new Promise((res, rej) => { if (window.Paddle) return res(); const s = document.createElement('script'); s.src = 'https://cdn.paddle.com/paddle/v2/paddle.js'; s.onload = res; s.onerror = () => rej(new Error("The payment window didn't load. Check your connection and try again.")); document.head.appendChild(s); });
         if (c.environment === 'sandbox') Paddle.Environment.set('sandbox');
         Paddle.Initialize({ token: c.clientToken });
@@ -314,7 +315,7 @@ const Hosted = {
           <button class="btn ghost" id="acc-export">Download my data</button>
         </div>
       </div>
-      <p class="legal-line"><a href="/help.html" target="_blank" rel="noopener">Help</a> · <a href="/terms.html" target="_blank" rel="noopener">Terms</a> · <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a> · <a href="/refund.html" target="_blank" rel="noopener">Refunds</a> · <a href="/ai.html" target="_blank" rel="noopener">AI</a> · <a href="/security.html" target="_blank" rel="noopener">Security</a></p>
+      <p class="legal-line"><a href="/help.html" target="_blank" rel="noopener">Help</a> · <a href="/terms.html" target="_blank" rel="noopener">Terms</a> · <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a> · <a href="/refund.html" target="_blank" rel="noopener">Refunds</a> · <a href="/ai.html" target="_blank" rel="noopener">AI</a> · <a href="/security.html" target="_blank" rel="noopener">Security</a><br>Sold by Saba Tchitchinadze (Individual Entrepreneur, Georgia) · Snidget</p>
       <div class="card danger-zone">
         <h2>Delete my account</h2>
         <p class="hint" style="margin-top:0">This deletes your CV, profile, jobs, history and login, and disconnects Gmail. It can't be undone.${paid ? ' Cancel your plan first so you are not charged again.' : ''}</p>

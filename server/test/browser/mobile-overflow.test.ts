@@ -63,7 +63,7 @@ async function assertFits(path: string, width: number) {
 describe('mobile: no horizontal overflow', { timeout: 10 * 60_000 }, () => {
   for (const w of [...PHONES, TABLET]) test(`landing page at ${w}px`, async () => { await emulate(w); await assertFits('/', w); });
 
-  for (const p of ['/help.html', '/terms.html']) test(`${p} at 320px`, async () => { await emulate(320); await assertFits(p, 320); });
+  for (const p of ['/help.html', '/terms.html', '/no-such-page']) test(`${p} at 320px`, async () => { await emulate(320); await assertFits(p, 320); });
 
   test('app (signed in) at phone and tablet widths', async () => {
     await emulate(375);

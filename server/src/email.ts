@@ -70,7 +70,7 @@ export function layout(brand: string, inner: string, footer: string) {
 <div style="max-width:560px;margin:0 auto;padding:24px 16px">
 <div style="font-weight:800;font-size:18px;margin-bottom:14px;color:#5b47e0">${esc(brand)}</div>
 <div style="background:#fff;border-radius:14px;padding:24px;border:1px solid #e4e4ef">${inner}</div>
-<div style="font-size:12px;color:#77778a;line-height:1.5;margin-top:16px">${footer}</div>
+<div style="font-size:12px;color:#5f5f73;line-height:1.5;margin-top:16px">${footer}</div>
 </div></body></html>`;
 }
 
@@ -83,7 +83,7 @@ export function loginEmail(b: EmailBrand, to: string, link: string): EmailMessag
   const html = layout(b.brand, `<h2 style="margin:0 0 10px;font-size:20px">Your sign-in link</h2>
 <p style="margin:0 0 18px;line-height:1.5">Press the button to sign in to ${esc(b.brand)}. The link works once and expires in 15 minutes.</p>
 <p><a href="${esc(link)}" style="display:inline-block;background:#6d5cff;color:#fff;text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:700">Sign in</a></p>
-<p style="font-size:13px;color:#77778a;line-height:1.5">Didn't ask for this? You can safely ignore this email. Nobody can sign in without the link.</p>`,
+<p style="font-size:13px;color:#5f5f73;line-height:1.5">Didn't ask for this? You can safely ignore this email. Nobody can sign in without the link.</p>`,
     `${esc(footerLine(b))}`);
   const text = `Your ${b.brand} sign-in link (works once, expires in 15 minutes):\n${link}\n\nDidn't ask for this? You can safely ignore this email.\n\n${footerLine(b)}`;
   return { to, subject: `Your ${b.brand} sign-in link`, html, text };
@@ -97,21 +97,22 @@ export function digestEmail(b: EmailBrand, to: string, firstName: string, fits: 
   const rows = top.map((j) => `<tr><td style="padding:12px 0;border-top:1px solid #eee;vertical-align:top;width:44px">
 <div style="font-weight:800;font-size:16px;color:${j.score >= 70 ? '#14935a' : '#b07800'}">${Number(j.score) || 0}</div></td>
 <td style="padding:12px 0;border-top:1px solid #eee"><a href="${esc(safeUrl(j.url))}" style="color:#3b2fc9;font-weight:700;text-decoration:none">${esc(j.title)}</a>
-<div style="font-size:13px;color:#77778a">${esc(j.company)}${j.location ? ' · ' + esc(j.location.length > 80 ? j.location.slice(0, 77) + '…' : j.location) : ''}${j.salary ? ' · ' + esc(j.salary) : ''}</div>
+<div style="font-size:13px;color:#5f5f73">${esc(j.company)}${j.location ? ' · ' + esc(j.location.length > 80 ? j.location.slice(0, 77) + '…' : j.location) : ''}${j.salary ? ' · ' + esc(j.salary) : ''}</div>
 ${j.reasons ? `<div style="font-size:14px;line-height:1.45;margin-top:4px">${esc(j.reasons)}</div>` : ''}</td></tr>`).join('');
   const html = layout(b.brand, `<p style="margin:0 0 6px">${hi}</p>
-<h2 style="margin:0 0 12px;font-size:21px">${esc(subject)}${maybes ? ` <span style="font-weight:400;color:#77778a;font-size:15px">(+${maybes} maybe)</span>` : ''}</h2>
+<h2 style="margin:0 0 12px;font-size:21px">${esc(subject)}${maybes ? ` <span style="font-weight:400;color:#5f5f73;font-size:15px">(+${maybes} maybe)</span>` : ''}</h2>
 <p style="margin:0 0 8px;line-height:1.5">${top.length < fits ? `Here are the best ${top.length}.` : 'Here they are.'} Each one comes with a short reason why it fits you.</p>
 <table style="width:100%;border-collapse:collapse;font-size:15px">${rows}</table>
 <p style="margin:20px 0 0"><a href="${esc(b.appUrl)}/app#jobs" style="display:inline-block;background:#6d5cff;color:#fff;text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:700">See all my jobs</a></p>`,
     `You get this because the daily email is on in your ${esc(b.brand)} settings.
-<a href="${esc(unsubUrl)}" style="color:#77778a">Unsubscribe from daily emails</a> (one click, you keep your account).<br>${esc(footerLine(b))}`);
+<a href="${esc(unsubUrl)}" style="color:#5f5f73">Unsubscribe from daily emails</a> (one click, you keep your account).<br>${esc(footerLine(b))}`);
   const text = `${firstName ? `Hi ${firstName},` : 'Hi,'}\n\n${subject}${maybes ? ` (+${maybes} maybe)` : ''}.\n\n` +
     top.map((j) => `${j.score}  ${j.title} — ${j.company}\n    ${j.reasons}\n    ${j.url}`).join('\n\n') +
     `\n\nSee all your jobs: ${b.appUrl}/app#jobs\n\nUnsubscribe from daily emails: ${unsubUrl}\n${footerLine(b)}`;
   return {
     to, subject, html, text,
-    // RFC 8058 one-click unsubscribe (Gmail / Yahoo bulk sender rules).
-    headers: { 'List-Unsubscribe': `<${unsubUrl}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
+    // RFC 8058 one-click unsubscribe (Gmail / Yahoo bulk sender rules); the https link does it at once, the mailto is
+    // the RFC 2369 fallback for mail apps without one-click (it reaches the owner's inbox and is handled by hand).
+    headers: { 'List-Unsubscribe': `<${unsubUrl}>, <mailto:hello@snidget.online?subject=unsubscribe>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
   };
 }

@@ -61,18 +61,25 @@ const SESSION_DAYS = 7;
 const NO_SCRIPT_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src https: data:; form-action 'none'; frame-ancestors 'none'; base-uri 'none'";
 // Normal pages (site, login, app). Inline scripts/styles are still used by the pages, so 'unsafe-inline' stays for those two
 // (the report pages above are the strict ones); everything else is pinned to the exact hosts the pages load.
-//  jsdelivr = supabase-js on /login, cdn.paddle.com = Paddle.js, *.paddle.com frames = Paddle checkout, *.supabase.co = auth API.
-const PAGE_CSP = [
-  "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.paddle.com https://*.paddle.com https://public.profitwell.com",
-  "style-src 'self' 'unsafe-inline' https://*.paddle.com",
-  "img-src 'self' data: https:",
-  "font-src 'self' data: https://*.paddle.com",
-  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.paddle.com https://*.profitwell.com",
-  "frame-src https://*.paddle.com",
-  "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'",
-].join('; ');
-const PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=(), usb=(), serial=(), bluetooth=(), payment=(self "https://buy.paddle.com" "https://sandbox-buy.paddle.com")';
+//  jsdelivr = supabase-js on /login, *.supabase.co = auth API. PayPal and Dodo checkouts are full-page redirects (no
+//  script, frame or connect host needed). The Paddle hosts (Paddle.js, its checkout frame, ProfitWell) are added only
+//  while Paddle is configured (keys set), so a switched-off provider can't load anything.
+export function pageCsp(paddle: boolean): string {
+  const pd = (s: string) => (paddle ? ' ' + s : '');
+  return [
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net" + pd('https://cdn.paddle.com https://*.paddle.com https://public.profitwell.com'),
+    "style-src 'self' 'unsafe-inline'" + pd('https://*.paddle.com'),
+    "img-src 'self' data: https:",
+    "font-src 'self' data:" + pd('https://*.paddle.com'),
+    "connect-src 'self' https://*.supabase.co wss://*.supabase.co" + pd('https://*.paddle.com https://*.profitwell.com'),
+    paddle ? 'frame-src https://*.paddle.com' : "frame-src 'none'",
+    "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'",
+  ].join('; ');
+}
+export const permissionsPolicy = (paddle: boolean) => 'camera=(), microphone=(), geolocation=(), usb=(), serial=(), bluetooth=(), '
+  + (paddle ? 'payment=(self "https://buy.paddle.com" "https://sandbox-buy.paddle.com")' : 'payment=()');
+const CSP_CACHE = { on: pageCsp(true), off: pageCsp(false) };
 const MAX_JSON = 1024 * 1024;
 const MAX_CV = 10 * 1024 * 1024;
 
@@ -328,7 +335,7 @@ export function createApp(d: AppDeps): http.RequestListener {
   }
 
   // ---------------------------------------------------------------- static files
-  // Cache-Control for the public website (no file names carry a version, so nothing is "immutable"): pages are
+  // Cache-Control for the public website when the link has no ?v= (links WITH ?v= get VERSIONED below): pages are
   // short-lived; scripts and styles are fresh for 5 minutes and may be shown from cache for a day while the
   // browser checks for a new copy; images and fonts change rarely. Last-Modified lets repeat visits get a 304.
   const SITE_CACHE = { page: 'public, max-age=60', code: 'public, max-age=300, stale-while-revalidate=86400', media: 'public, max-age=86400, stale-while-revalidate=604800' };
@@ -369,6 +376,23 @@ export function createApp(d: AppDeps): http.RequestListener {
     if (fresh) { res.writeHead(304, { 'Cache-Control': cc, ETag: f.etag, 'Last-Modified': f.modified }); return res.end(); }
     res.writeHead(200, { 'Content-Type': type.startsWith('text/') ? `${type}; charset=utf-8` : type, 'Cache-Control': cc, ETag: f.etag, 'Last-Modified': f.modified, 'Content-Length': String(f.body.length) });
     res.end(req?.method === 'HEAD' ? undefined : f.body);
+  }
+
+  // Extensionless / differently spelled page names that should land on a real page (301), and the branded 404.
+  const SITE_ALIASES: Record<string, string> = {
+    index: '/', home: '/', pricing: '/#pricing', plans: '/#pricing', refunds: '/refund.html', 'privacy-policy': '/privacy.html',
+    'terms-of-service': '/terms.html', tos: '/terms.html', support: '/help.html', faq: '/help.html', subprocessor: '/subprocessors.html',
+  };
+  function sitePageFor(p: string): string | null {
+    const name = p.replace(/\/+$/, '').slice(1).toLowerCase().replace(/\.html?$/, '');
+    if (!/^[a-z][a-z-]{0,40}$/.test(name) || name === '404') return null;
+    if (SITE_ALIASES[name]) return SITE_ALIASES[name];
+    return loadFile(path.join(SITE_DIR, `${name}.html`)) ? `/${name}.html` : null;
+  }
+  function notFoundPage(res: http.ServerResponse) {
+    const f = loadFile(path.join(SITE_DIR, '404.html'));
+    if (!f) return send(res, 404, 'Not found', 'text/plain');
+    return send(res, 404, f.body, 'text/html', { 'Cache-Control': 'public, max-age=60', 'X-Robots-Tag': 'noindex' });
   }
 
   // ---------------------------------------------------------------- magic-link tokens
@@ -488,20 +512,24 @@ export function createApp(d: AppDeps): http.RequestListener {
     }
 
     // ---- pages
-    if (method === 'GET' && (p === '/app' || p === '/app/')) {
+    // GET and HEAD alike: link checkers, crawlers and `curl -I` send HEAD. There is no User-Agent gating anywhere;
+    // HEAD on /login and /app used to fall through to the 404 below, which is what a bare `curl -I` saw.
+    const getOrHead = method === 'GET' || method === 'HEAD';
+    if (getOrHead && (p === '/app' || p === '/app/')) {
+      res.setHeader('X-Robots-Tag', 'noindex');
       const u = await currentUser(req);
       if (!u || u.via !== 'cookie') return send(res, 302, '', 'text/plain', { Location: '/login' });
       const html = loadFile(path.join(UI_DIR, 'index.html'))!.body.toString('utf8').replaceAll('__TOKEN__', u.csrf);
       return send(res, 200, html, 'text/html');
     }
     let m: RegExpMatchArray | null;
-    const getOrHead = method === 'GET' || method === 'HEAD'; // link checkers and crawlers send HEAD
     if (getOrHead && (m = p.match(/^\/app\/ui\/(assets\/)?([\w.-]+\.(css|js|jpg|jpeg|png|svg|webp))$/)) && !m[2].startsWith('.')) {
       return serveFile(res, path.join(UI_DIR, m[1] ? 'assets' : '', m[2]), 300, req);
     }
-    if (method === 'GET' && p === '/login') {
+    if (getOrHead && p === '/login') {
+      res.setHeader('X-Robots-Tag', 'noindex');
       const f = path.join(UI_DIR, 'login.html');
-      return fs.existsSync(f) ? serveFile(res, f, 0) : send(res, 200, loginPage(), 'text/html');
+      return fs.existsSync(f) ? serveFile(res, f, 0, req) : send(res, 200, loginPage(), 'text/html');
     }
     if (method === 'GET' && p === '/report') {
       const u = await currentUser(req);
@@ -512,10 +540,16 @@ export function createApp(d: AppDeps): http.RequestListener {
     if (preview && p.startsWith('/preview/')) return handlePreview(req, res, url, method);
     if (getOrHead && !p.startsWith('/api/')) {
       if (p === '/') return serveFile(res, path.join(SITE_DIR, 'index.html'), SITE_CACHE.page, req);
+      if (p === '/index.html') return send(res, 301, '', 'text/plain', { Location: '/' + url.search, 'Cache-Control': 'public, max-age=3600' });
       // RFC 9116 security contact (the only file served from a dot-folder).
       if (p === '/.well-known/security.txt') return serveFile(res, path.join(SITE_DIR, '.well-known', 'security.txt'), 3600, req);
-      if ((m = p.match(/^\/((?:assets\/)?[\w-][\w.-]*)$/)) && TYPES[path.extname(m[1]).toLowerCase()]) return serveFile(res, path.join(SITE_DIR, m[1]), siteCache(m[1]), req);
-      return send(res, 404, 'Not found', 'text/plain');
+      if (p !== '/404.html' && (m = p.match(/^\/((?:assets\/)?[\w-][\w.-]*)$/)) && TYPES[path.extname(m[1]).toLowerCase()] && loadFile(path.join(SITE_DIR, m[1]))) {
+        return serveFile(res, path.join(SITE_DIR, m[1]), siteCache(m[1]), req);
+      }
+      // Guessable names -> the real page (301): /terms, /Terms.html, /terms/, /terms.html/ -> /terms.html; /pricing -> /#pricing.
+      const to = sitePageFor(p);
+      if (to && to !== p) return send(res, 301, '', 'text/plain', { Location: to + url.search, 'Cache-Control': 'public, max-age=3600' });
+      return notFoundPage(res);
     }
     if (!p.startsWith('/api/')) return send(res, 404, { error: 'Not found' });
     { const r = await publicApi(method, p, url, clientIp(req)); if (r) return send(res, r.status, r.body, 'application/json', r.headers); }
@@ -979,10 +1013,12 @@ export function createApp(d: AppDeps): http.RequestListener {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'same-origin');
     res.setHeader('X-Frame-Options', 'DENY');
-    res.setHeader('Content-Security-Policy', PAGE_CSP); // report pages replace it with the stricter NO_SCRIPT_CSP
-    res.setHeader('Permissions-Policy', PERMISSIONS_POLICY);
+    const paddleOn = enabledProviders(cfg).some((p) => p.id === 'paddle'); // read per request (preview changes cfg)
+    res.setHeader('Content-Security-Policy', paddleOn ? CSP_CACHE.on : CSP_CACHE.off); // report pages replace it with the stricter NO_SCRIPT_CSP
+    res.setHeader('Permissions-Policy', permissionsPolicy(paddleOn));
     res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups'); // Paddle/payment popups keep working
-    if (secure) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+    // includeSubDomains: every snidget.online subdomain is HTTPS-only. Deliberately no 'preload' (hard to undo).
+    if (secure) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     handle(req, res).catch((e) => {
       if (e instanceof HttpError) return send(res, e.status, { error: e.message, ...e.extra });
       d.log?.(`HTTP ${req.method} ${logUrl(req.url)}: ${(e as Error).stack ?? e}`);

@@ -63,7 +63,7 @@ export function billingEmail(b: EmailBrand, kind: BillingEmailKind, to: string, 
 <h2 style="margin:0 0 12px;font-size:20px">${esc(subject)}</h2>
 <p style="margin:0 0 12px;line-height:1.5">${lead}</p>${extra}
 <p style="margin:0 0 12px;line-height:1.5;font-size:14px;color:#55556a">${cancelHow(b, d.provider)}</p>
-<p style="margin:0;font-size:13px;color:#77778a">Questions? Just reply, or write to hello@snidget.online.</p>`,
+<p style="margin:0;font-size:13px;color:#5f5f73">Questions? Just reply, or write to hello@snidget.online.</p>`,
   `You get this because you have a paid ${esc(b.brand)} plan. ${esc(footerLine(b))}`);
   const text = `${hi}\n\n${leadText}\n${extraText ? `\n${extraText}\n` : ''}\n${cancelHowText(b, d.provider)}\n\nQuestions? Just reply, or write to hello@snidget.online.\n\n${footerLine(b)}`;
   return { to, subject, html, text };

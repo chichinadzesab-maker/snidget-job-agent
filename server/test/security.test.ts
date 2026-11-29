@@ -145,6 +145,16 @@ test('security headers: CSP, Permissions-Policy, COOP on pages; report pages sta
       assert.equal(r.headers.get('x-frame-options'), 'DENY');
     }
   } finally { await api.close(); }
+  // Paddle not configured (production today): no Paddle / ProfitWell host may load, no payment frame.
+  const base = testConfig({ databaseUrl: pg.url });
+  const off = await startApi(pg, { ...base, paddle: { ...base.paddle, clientToken: '' } });
+  try {
+    const r = await off.call('GET', '/');
+    const csp = r.headers.get('content-security-policy') ?? '';
+    assert.ok(!/paddle|profitwell/.test(csp), `CSP still lists Paddle: ${csp}`);
+    assert.ok(csp.includes("frame-src 'none'") && csp.includes('https://cdn.jsdelivr.net'));
+    assert.match(r.headers.get('permissions-policy') ?? '', /payment=\(\)/);
+  } finally { await off.close(); }
   const g = await pg.pool.query(`select count(*)::int n from information_schema.role_table_grants where table_schema = 'public' and table_name in ('email_log','login_tokens_used') and grantee in ('anon','authenticated','PUBLIC')`).catch(() => ({ rows: [{ n: 0 }] }));
   assert.equal(g.rows[0].n, 0);
 });
@@ -162,6 +172,27 @@ test('public site: security.txt, sitemap and robots are served; other dot-files 
       const r = await api.call('GET', p);
       assert.equal(r.status, p === '/help.html' ? 200 : 404, p);
     }
+    // Unknown page: branded HTML 404 (noindex), not plain text.
+    const nf = await api.call('GET', '/no-such-page');
+    assert.equal(nf.status, 404);
+    assert.match(nf.headers.get('content-type') ?? '', /text\/html/);
+    assert.match(nf.text, /noindex/);
+    assert.equal(nf.headers.get('x-robots-tag'), 'noindex');
+    assert.equal((await api.call('GET', '/404.html')).status, 404);
+    // Guessable names: 301 to the real page.
+    for (const [from, to] of [['/terms', '/terms.html'], ['/Privacy', '/privacy.html'], ['/help/', '/help.html'], ['/refund.html/', '/refund.html'], ['/pricing', '/#pricing'], ['/index.html', '/']]) {
+      const r = await api.call('GET', from);
+      assert.equal(r.status, 301, from);
+      assert.equal(r.headers.get('location'), to, from);
+    }
+    // HEAD (curl -I, link checkers) gets the same answer as GET on /login and /app; both are noindex.
+    const hl = await api.call('HEAD', '/login');
+    assert.equal(hl.status, 200);
+    assert.equal(hl.headers.get('x-robots-tag'), 'noindex');
+    assert.equal((await api.call('HEAD', '/app')).status, 302);
+    // robots.txt keeps private paths out of search.
+    const robots = (await api.call('GET', '/robots.txt')).text;
+    for (const d of ['/app', '/api/', '/unsubscribe', '/login']) assert.ok(robots.includes(`Disallow: ${d}`), d);
   } finally { await api.close(); }
 });
 
