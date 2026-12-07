@@ -166,7 +166,7 @@ def story_mode(ep):
     st['g2'] = s4 + 1.35
     st['n2'] = st['g2'] + L['g2']['dur'] + 0.55
     snore = st['n2'] + L['n2']['dur'] + 0.2
-    end = max(s4 + 5.0, snore + 1.9)
+    end = max(s4 + 5.0, snore + 2.4)
     st['n3'] = end + 0.65
     total = max(end + 2.5, st['n3'] + L['n3']['dur'] + 1.3)
 

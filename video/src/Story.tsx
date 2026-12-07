@@ -158,6 +158,8 @@ const Morning: React.FC<{f: number}> = ({f}) => {
 // ---------------------------------------------------------------- captions and end card
 const CAP_Y: Record<string, number> = {s1: 300, s2: 250, s4: 400};
 const SHADOW = '0 3px 6px rgba(0,0,0,.55), 0 6px 26px rgba(0,0,0,.55), 0 0 2px rgba(0,0,0,.5)';
+// the morning frame is bright: a deeper warm shadow keeps white text readable over the window
+const SHADOW_WARM = '0 2px 4px rgba(70,30,0,.75), 0 4px 14px rgba(70,30,0,.6), 0 8px 44px rgba(60,25,0,.7), 0 0 3px rgba(40,15,0,.6)';
 const Captions: React.FC<{f: number}> = ({f}) => {
   const c = (S.captions || []).find((x: any) => f >= x.start && f <= x.end);
   if (!c) return null;
@@ -176,7 +178,7 @@ const Captions: React.FC<{f: number}> = ({f}) => {
           letterSpacing: '-0.01em',
           textAlign: 'center',
           color: '#fff',
-          textShadow: snid ? `${SHADOW}, 0 0 30px rgba(160,130,255,.75)` : SHADOW,
+          textShadow: (c.pos === 's4' ? SHADOW_WARM : SHADOW) + (snid ? ', 0 0 30px rgba(160,130,255,.75)' : ''),
           opacity: out * clamp01(pop * 3),
           transform: `scale(${mix(0.6, 1, pop)}) translateY(${(1 - pop) * 26}px)`,
         }}
