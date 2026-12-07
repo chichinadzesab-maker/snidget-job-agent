@@ -185,13 +185,38 @@ def render_mode(ep):
     for p in (os.path.join(GEN, 'durations.json'), os.path.join(OUT, 'durations.json')):
         with open(p, 'w') as f:
             json.dump({'voice': voice, 'bright': bright, 'pitch': pitch, 'seconds': durs, 'total': round(total, 3)}, f, indent=1)
+    with open(os.path.join(GEN, 'render.json'), 'w') as f:
+        json.dump({'composition': ep.get('composition', 'Scout'), 'stills': timing['stills']}, f)
+    write_stubs()
     print(f"total {total:.2f}s, {fr(total)} frames")
+
+
+def write_stubs(story_ok=False):
+    """Root.tsx imports the generated data of every composition; fill in placeholders for the ones not rendered."""
+    os.makedirs(GEN, exist_ok=True)
+    stubs = {
+        'timing.json': {'fps': FPS, 'width': 1080, 'height': 1920, 'totalFrames': 30, 'lines': [], 'marks': {},
+                        'sfx': [], 'stills': []},
+        'episode.json': {'postings': [{}], 'hook': {'layout': []}, 'profile': {'chips': []}, 'hud': {}},
+    }
+    if not story_ok:
+        stubs['story.json'] = {'fps': FPS, 'width': 1080, 'height': 1920, 'totalFrames': 30, 'flight': None,
+                              'shots': {}, 'captions': [], 'lines': [], 'voiced': [], 'sfx': [], 'marks': {},
+                              'stills': []}
+    for name, data in stubs.items():
+        p = os.path.join(GEN, name)
+        if not os.path.exists(p):
+            with open(p, 'w') as f:
+                json.dump(data, f)
 
 
 def samples_mode(ep):
     pipe = make_pipeline()
     hook = ep['lines'][0]
-    text = hook.get('say', hook['text'])
+    if 'parts' in hook:
+        text = ' '.join(p.get('say', p['text']) for p in hook['parts'])
+    else:
+        text = hook.get('say', hook['text'])
     pitch = float(ep.get('pitch', 1.06))
     speed = float(ep.get('speed', 1.0))
     d = os.path.join(OUT, 'samples')
@@ -213,6 +238,9 @@ def main():
         ep = json.load(f)
     if a.mode == 'samples':
         samples_mode(ep)
+    elif ep.get('type') == 'story':
+        from story import story_mode
+        story_mode(ep)
     else:
         render_mode(ep)
 

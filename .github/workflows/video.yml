@@ -14,6 +14,11 @@ on:
         default: render
         type: choice
         options: [render, samples]
+      composition:
+        description: Remotion composition (auto = the one named in the episode file, else Scout)
+        required: false
+        default: auto
+        type: string
 
 permissions:
   contents: read
@@ -32,6 +37,7 @@ jobs:
     env:
       EPISODE: ${{ inputs.episode }}
       MODE: ${{ inputs.mode }}
+      COMP_IN: ${{ inputs.composition }}
     steps:
       - uses: actions/checkout@v4
 
@@ -105,7 +111,14 @@ jobs:
         if: inputs.mode == 'render'
         run: |
           mkdir -p out/stills
-          npx remotion render src/index.ts Scout "out/scout-report-$EPISODE.mp4" \
+          COMP="$COMP_IN"
+          if [ -z "$COMP" ] || [ "$COMP" = auto ]; then
+            COMP=$(python -c "import json;print(json.load(open('src/generated/render.json')).get('composition','Scout'))")
+          fi
+          [[ "$COMP" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "bad composition $COMP"; exit 1; }
+          if [ "$COMP" = Scout ]; then OUTFILE="out/scout-report-$EPISODE.mp4"; else OUTFILE="out/$EPISODE.mp4"; fi
+          echo "OUTFILE=$OUTFILE" >> "$GITHUB_ENV"
+          npx remotion render src/index.ts "$COMP" "$OUTFILE" \
             --codec=h264 --video-bitrate=4500k --audio-bitrate=192k --log=info
           ls -la out
 
@@ -113,12 +126,12 @@ jobs:
         if: inputs.mode == 'render'
         run: |
           i=1
-          for t in $(python -c "import json;print(' '.join(str(s) for s in json.load(open('src/generated/timing.json'))['stills']))"); do
-            ffmpeg -hide_banner -loglevel error -y -ss "$t" -i "out/scout-report-$EPISODE.mp4" -frames:v 1 -vf scale=540:-2 "out/stills/still_${i}.png"
+          for t in $(python -c "import json;print(' '.join(str(s) for s in json.load(open('src/generated/render.json'))['stills']))"); do
+            ffmpeg -hide_banner -loglevel error -y -ss "$t" -i "$OUTFILE" -frames:v 1 -vf scale=540:-2 "out/stills/still_${i}.png"
             i=$((i+1))
           done
-          cp src/generated/timing.json out/
-          ffprobe -v error -show_entries format=duration,size,bit_rate -of default=nw=1 "out/scout-report-$EPISODE.mp4"
+          [ -f out/timing.json ] || cp src/generated/timing.json out/
+          ffprobe -v error -show_entries format=duration,size,bit_rate -of default=nw=1 "$OUTFILE"
 
       - name: Upload video
         if: inputs.mode == 'render'

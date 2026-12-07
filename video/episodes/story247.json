@@ -1,0 +1,33 @@
+{
+  "id": "story247",
+  "title": "2:47 AM (story)",
+  "type": "story",
+  "composition": "StoryTwoFortySevenAM",
+  "voices": {
+    "girl": { "voice": "af_heart", "bright": false, "pitch": 1.0, "speed": 0.88 },
+    "snidget": { "voice": "af_heart", "bright": true, "pitch": 1.13, "speed": 1.04 }
+  },
+  "lines": [
+    { "id": "g1", "who": "girl", "parts": [
+      { "text": "Application #147…", "say": "Application one hundred forty-seven...", "gap": 0.5 },
+      { "text": "still nothing.", "say": "still nothing." }
+    ] },
+    { "id": "n1", "who": "snidget", "parts": [
+      { "text": "Okay.", "say": "Okay.", "gap": 0.22 },
+      { "text": "My turn.", "say": "My turn.", "gap": 0.4 },
+      { "text": "Go to sleep,", "say": "Go to sleep,", "gap": 0.1 },
+      { "text": "I've got this.", "say": "I've got this." }
+    ] },
+    { "id": "g2", "who": "girl", "speed": 0.97, "parts": [
+      { "text": "Wait…", "say": "Wait...", "gap": 0.35 },
+      { "text": "this one actually fits me?", "say": "this one actually fits me?" }
+    ] },
+    { "id": "n2", "who": "snidget", "speed": 0.82, "parts": [
+      { "text": "Told ya.", "say": "Told ya." }
+    ] },
+    { "id": "n3", "who": "snidget", "parts": [
+      { "text": "3 free searches.", "say": "Three free searches.", "gap": 0.18 },
+      { "text": "snidget.online", "say": "snidget dot online." }
+    ] }
+  ]
+}
