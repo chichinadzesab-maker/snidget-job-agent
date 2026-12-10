@@ -45,7 +45,7 @@ jobs:
         run: |
           [[ "$EPISODE" =~ ^[a-z0-9_-]+$ ]] && [ -f "episodes/$EPISODE.json" ] || { echo "unknown episode $EPISODE"; exit 1; }
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.11'
           cache: pip
