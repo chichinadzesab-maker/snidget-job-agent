@@ -39,7 +39,7 @@ jobs:
       MODE: ${{ inputs.mode }}
       COMP_IN: ${{ inputs.composition }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Check episode id
         run: |
