@@ -84,7 +84,7 @@ jobs:
           path: video/out/samples/*.mp3
           if-no-files-found: error
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: inputs.mode == 'render'
         with:
           node-version: '20'
