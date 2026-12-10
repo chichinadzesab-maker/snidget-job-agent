@@ -1,78 +1,78 @@
-# Job Agent
+# Snidget: an AI job agent that reads 2,700 job sites so you don't have to
 
-Finds remote jobs that fit a CV, checks they are open to the user's country, prepares applications
-(Gmail drafts while testing), and sends a daily report. Built to grow into a product.
+**Live at [snidget.online](https://snidget.online)**
 
-## Easiest: the control panel
+Upload a CV once. Every morning Snidget has already gone through every new listing on ~2,700 job boards and company career pages. It throws out the ones you legally can't take (wrong country, a licence you don't hold, a language you don't speak), flags the scams, and shows you the few that fit, each with a sentence on *why* it fits. If the job takes applications by email, the application is already drafted in your Gmail.
 
-Double-click **Job Agent** on the desktop (or `Start Job Agent.cmd` in this folder, or `npm start`).
-It opens http://localhost:4317 with forms for profile, CV, settings, Gmail, daily schedule, a
-"Find jobs now" button and the jobs list. Keep the black window open while using it.
+It started as a script I ran for myself. It is now a multi-user product with paid plans, designed to run on **$0 a month** of infrastructure until paying users arrive.
 
-## Command line
+TypeScript on Node 24 · Supabase (Postgres, Auth, Storage, RLS) · Claude Haiku (Message Batches) · Paddle / PayPal / Dodo billing · GitHub Actions as the job scheduler · Render
+
+## How a day works
 
 ```
-npm run daily            # full run: fetch → filter → AI match → applications → report
-npm run agent -- run --open   # same, and open the report in the browser
-npm run agent -- stats
+ GitHub Actions (daily)          GitHub Actions (hourly)                 Render (API, sleeps when idle)
+ ┌──────────────────────┐        ┌───────────────────────────────┐       ┌──────────────────────────┐
+ │ fetch ~2,700 sources │──────▶ │ per user:                     │ ────▶ │ app, login, CV upload,    │
+ │ dedupe, store small  │ jobs   │  eligibility (country, remote)│ match │ billing webhooks,         │
+ │ (~1.4 KB per job)    │        │  keyword pre-filter (free)    │       │ Gmail connect             │
+ └──────────────────────┘        │  AI match in batches (paid)   │       └──────────────────────────┘
+                                 │  resolve apply route, draft   │
+                                 └───────────────────────────────┘
 ```
 
-Reports: `reports/latest.html`. Data: `data/job-agent.db` (SQLite).
+- **Sources** ([`src/sources/`](src/sources)): 40+ boards via public APIs and RSS (remote, tech, research, government, freelance and Georgian boards), plus 650+ companies across 11 applicant-tracking systems (Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Personio…). Each source file states that feed's terms of use.
+- **The cheap filters run first.** Eligibility (work type, allowed countries) and a keyword score are free. Only the top candidates reach the model, 10 jobs per call, with the rules and the profile in a cached prompt prefix. A day of ~400 candidate jobs costs about **$0.04** per user. Scheduled runs go through the Message Batches API at half price.
+- **The model's verdict is constrained.** The match returns a zod-validated object: score, eligibility, **scam risk**, reasons. "Apply" requires a score ≥ 60, eligibility not "no" *and* scam risk "low". The prompt spells out what counts as a real blocker (a legally required licence, a language you don't speak). Seniority and degree requirements are deliberately *not* blockers, because people self-reject from jobs they would get.
+- **Finding the apply route** ([`src/pipeline/resolve.ts`](src/pipeline/resolve.ts)): email, public ATS form, account-required or plain link. Email jobs become Gmail drafts with the CV attached.
 
-## How it works
+## Running a SaaS on free tiers, on purpose
 
-| Step | What | Cost |
-|---|---|---|
-| 1. Fetch | ~700 job sites (`src/sources/`): 40+ job boards (remote, tech, country, research, freelance; RSS + public APIs) and 650+ company career sites on 11 hiring systems (Greenhouse, Lever, Ashby, SmartRecruiters, Recruitee, Teamtailor, Personio, BambooHR, Rippling, Breezy, Workable; list in `src/sources/company-list.ts`). 8 more aggregators (Adzuna, Jooble, …) switch on with a free key (`src/sources/keyed.ts`) | free |
-| 2. Pre-filter | Work type (remote/hybrid/office) + countries from the profile, keyword score (`src/pipeline/eligibility.ts`, `prefilter.ts`) | free |
-| 3. AI match | Top candidates, 10 per AI call; score, eligibility, scam risk (`src/pipeline/match.ts`) | Claude Pro plan (personal) |
-| 4. Apply | Finds the apply route: email / public form / account / link (`resolve.ts`). Email jobs → Gmail draft with CV attached | free |
-| 5. Report | HTML report + email to yourself | free |
+Every free tier has a limit that will eventually bite, so the code is built around each one ([`server/README.md`](server/README.md) has the full table):
 
-Jobs are evaluated once per user; unevaluated good candidates carry over to the next run.
+| Limit | What the code does |
+|---|---|
+| Supabase 500 MB | Jobs stored compactly, a daily purge, and a `DB_BUDGET_MB` guard. Measured: 100 users × a month of history = **296 MB** (it was ~5 GB before the redesign). |
+| Render sleeps after 15 min | The API does no background work. Fetching and matching run as GitHub Actions. Paddle retries webhooks and each event is applied once by id, so a sleeping server never loses a payment. |
+| Resend 100 emails a day | Sign-in emails get priority. Digests stop at a cap and resume the next day. |
+| AI spend | A monthly budget. When it's reached, matching pauses and users see "taking a short break" instead of an error. |
 
-## Setup
+## Security and money
 
-1. **Profile**: upload your CV (PDF) in *My profile*. The fields fill themselves in from the CV
-   (anything not in the CV stays empty); edit and save any time.
-2. **AI** (`settings.json` → `llm.provider`):
-   - `anthropic` (default, for the product): **Claude Haiku 5.5**, $0.10 / $0.50 per million tokens. Key in
-     Settings (saved to `secrets/anthropic-key.txt`) or `ANTHROPIC_API_KEY`. A run of ~400 jobs costs about $0.04.
-   - `claude-cli`: the Claude Code on this PC and its plan. Personal testing only.
-   - `gemini`: Google AI Studio key in `secrets/gemini-key.txt` or `GEMINI_API_KEY`.
-3. **Applications** (Settings): *show in the app* (default, no Gmail) · *Gmail drafts, I press Send* · *send automatically*.
-4. **Gmail (optional)**: users just press **Connect Gmail** and Allow. The app owner sets up the app's Google
-   sign-in once (see below).
-5. **Daily schedule** (optional): Gmail & schedule tab, or `powershell -ExecutionPolicy Bypass -File scriptsschedule-daily.ps1 -Time 10:00`
+- **Gmail refresh tokens are encrypted** with AES-256-GCM, using the user id as associated data, so a token can't be moved to another row. A stored key version allows key rotation ([`server/src/crypto.ts`](server/src/crypto.ts)).
+- **Row-level security on every table** ([`supabase/migrations/`](supabase/migrations)). The browser key is read-only, and the sign-up trigger function can't be called over the REST API.
+- **Billing behind one interface** ([`server/src/billing/`](server/src/billing)) with Paddle, PayPal and Dodo adapters. Webhook signatures are verified, events are idempotent, and failed renewals, plan switches and cancellations each have their own tests.
+- **Link safety at ingestion** ([`src/linksafety.ts`](src/linksafety.ts)): conservative rules for scam patterns and lookalike domains (Unicode domains are decoded), with an optional Google Web Risk lookup on the server.
 
-### Gmail sign-in for the app (app owner, one time)
+## Tests
 
-1. Google Cloud project → enable **Gmail API**.
-2. Google Auth Platform → Branding (app name, support email) → Audience **External** → **Publish app** (In production).
-   In "Testing" mode sign-ins expire after 7 days and only listed test users can connect.
-3. Clients → Create → **Desktop app** → download JSON → choose it in the app (Gmail & schedule → App owner setup),
-   or save it as `secrets/google-oauth-client.json`.
-4. Before selling: Google verification. The app uses `gmail.compose` (drafts + send), a *restricted* scope →
-   verification + yearly security assessment (CASA). Until verified: "unverified app" warning and max 100 users.
-   Cheaper path: offer only "send" + in-app review and request `gmail.send` (a *sensitive* scope: verification, no CASA).
+32 server test files (`node --test`): billing per provider, free-tier limits, plan limits, an end-to-end user journey, security, Gemini fallback, a **chaos suite** written from a chaos-test plan (known failures stay in as `todo` tests until they are fixed), and **search relevance**: 25 real queries from the landing page, each with titles a person would call a match and the wrong titles the live site once returned ("nurse" must not find *Nursery Manager*). They run in CI on every push.
 
-## Settings
+```bash
+cd server && npm install && npm test
+```
 
-- `applyMode`: `show` | `draft` | `send`.
-- `bold`: on = only real blockers (licence, language, country, scam) stop a job; seniority/degree never do.
-- `limits.minScore`: AI score needed to prepare an application (0–100).
-- `limits.maxCandidatesPerRun`: how many jobs the AI checks per run.
-- `llm.batch`: `true` (Claude API only) sends all AI checks as one Message Batch: 50% cheaper but results take minutes to ~1 hour; default `false`.
-- `sources`: a site is searched unless set to `false` here.
+## Try it locally (no accounts needed)
 
-## Towards a product (notes)
+```bash
+cd server
+npm install
+npm run preview        # http://localhost:4318: magic-link login shown on screen, fake checkout, mock AI
+```
 
-- Multi-user ready: all results are keyed by profile id.
-- Same core can be exposed as an **MCP server** (agent inside Claude / ChatGPT) or a web API.
-- AI cost: matching uses Claude Haiku 5.5 with the rules + profile cached; the Message Batches API would halve it again for scheduled runs.
-- Feed terms: Remotive forbids commercial reuse without its paid API; Remote OK and Jobicy require credit + link back
-  (each source file states its terms).
-- Gmail `gmail.compose` is a restricted scope: a public product needs Google verification, or send from the
-  product's own email domain with the user as Reply-To.
-- Roadmap: Georgian boards (hr.ge, jobs.ge, rivo.ge, often "send CV by email"), public form filling
-  (Greenhouse/Lever), reading recruiter replies.
+The preview refuses to start if it detects production settings, and it only listens on 127.0.0.1.
+
+The original single-user desktop agent, with a CLI, a local control panel and Gmail drafts, still lives in [`src/`](src) and is documented in [`docs/LOCAL-AGENT.md`](docs/LOCAL-AGENT.md).
+
+## Repository map
+
+```
+src/            local agent: sources, pipeline (eligibility → prefilter → match → resolve → apply), CLI, local UI
+server/         hosted multi-user version: API, worker, billing, email, analytics, backups, tests
+supabase/       SQL migrations (schema, RLS, worker, email, free-tier changes)
+site/           landing page and legal pages
+docs/           runbook, incident response, data retention, payments, launch checklist
+design/         brand exploration and landing-page motion studies
+video/          the product video, generated from code
+.github/        daily fetch, hourly worker, tests
+```
