@@ -68,7 +68,7 @@ jobs:
           pip install -q -r tts/requirements.txt
 
       - name: Cache Kokoro voices
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/huggingface
           key: hf-kokoro-v1
@@ -91,7 +91,7 @@ jobs:
 
       - name: Cache npm
         if: inputs.mode == 'render'
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.npm
           key: npm-video-${{ hashFiles('video/package.json') }}
