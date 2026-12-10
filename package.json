@@ -19,7 +19,7 @@
     "typescript": "^7.0.2"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.13.0",
+    "@anthropic-ai/sdk": "^1.17.0",
     "unpdf": "^2.2.2",
     "zod": "^4.6.7"
   }
