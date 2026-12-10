@@ -41,7 +41,7 @@ jobs:
           BROWSER_TEST_OUT: ${{ runner.temp }}/browser-failures
       - name: Upload browser failure screenshots
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: browser-failures
           path: ${{ runner.temp }}/browser-failures
